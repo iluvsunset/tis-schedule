@@ -173,6 +173,42 @@ function normalizeText(text?: string): string {
   return (text || '').replace(/\r\n/g, '\n').trim();
 }
 
+function toMinutes(hhmm: string): number {
+  const [h, m] = (hhmm || '0:0').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+function parseEngNum(subject: string): number | null {
+  const m = (subject || '').match(/^English \(Eng\s*(\d+)\)$/i);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function canMergeRegularPair(a: ScheduleItem, b: ScheduleItem): boolean {
+  if (a.type !== b.type) return false;
+  if ((a.room || '') !== (b.room || '')) return false;
+  if ((a.teacher || '') !== (b.teacher || '')) return false;
+  const gap = toMinutes(b.startTime) - toMinutes(a.endTime);
+  if (gap < 0 || gap > 5) return false;
+  if (a.subjectVi === b.subjectVi) return true;
+  if (a.type === 'english' && parseEngNum(a.subjectVi) !== null && parseEngNum(b.subjectVi) !== null) {
+    return true;
+  }
+  return false;
+}
+
+function mergeGroupItem(first: ScheduleItem, last: ScheduleItem): ScheduleItem {
+  const firstEng = parseEngNum(first.subjectVi);
+  const lastEng = parseEngNum(last.subjectVi);
+  if (firstEng !== null && lastEng !== null && firstEng !== lastEng) {
+    const mergedTitle = `English (Eng ${firstEng}–${lastEng})`;
+    const mergedNote = first.note && last.note && first.note !== last.note
+      ? `${first.note} | ${last.note}`
+      : first.note;
+    return { ...first, subjectVi: mergedTitle, subjectEn: mergedTitle, note: mergedNote };
+  }
+  return first;
+}
+
 function buildDesiredEvents(
   schedule: ScheduleData,
   classId: string,
@@ -232,9 +268,9 @@ function buildDesiredEvents(
 
     while (i < items.length) {
       const first = items[i];
-      const mergeable = first.type === 'exam' || first.type === 'festival' || first.type === 'holiday';
+      const isSpecialSpan = first.type === 'exam' || first.type === 'festival' || first.type === 'holiday';
 
-      if (mergeable) {
+      if (isSpecialSpan) {
         let j = i;
         while (
           j + 1 < items.length
@@ -257,9 +293,18 @@ function buildDesiredEvents(
         continue;
       }
 
-      const periodTag = `Tiết ${first.period} (${sessionLabel})`;
-      pushEvent(isoDate, session, periodTag, first.startTime, first.endTime, first);
-      i++;
+      // Merge consecutive same-subject regular periods separated only by the 5-minute transition break
+      let j = i;
+      while (j + 1 < items.length && canMergeRegularPair(items[j], items[j + 1])) {
+        j++;
+      }
+      const last = items[j];
+      const merged = j > i ? mergeGroupItem(first, last) : first;
+      const periodTag = first.period === last.period
+        ? `Tiết ${first.period} (${sessionLabel})`
+        : `Tiết ${first.period}-${last.period} (${sessionLabel})`;
+      pushEvent(isoDate, session, periodTag, first.startTime, last.endTime, merged);
+      i = j + 1;
     }
   };
 

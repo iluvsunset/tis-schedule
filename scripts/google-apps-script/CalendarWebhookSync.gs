@@ -15,7 +15,7 @@
 var TZ = 'Asia/Ho_Chi_Minh';
 var PROP_LAST_HASH = 'LAST_SYNC_HASH';
 var PROP_LAST_SYNC_AT = 'LAST_SYNC_AT';
-var PARSER_VERSION = 'v2';
+var PARSER_VERSION = 'v3';
 var MANAGED_TAG_RE_ = /^((?:Tiết \d+(?:-\d+)? \((?:Sáng|Chiều)\))|(?:Cả ngày \((?:Nghỉ lễ|Lễ hội)\)))/m;
 
 function getConfig_() {
@@ -582,8 +582,17 @@ function parseSheetRows_(rows, classId, weekName) {
           pushOut(eTag, eStart, eEnd, first);
           idx = endIdx + 1;
         } else {
-          pushOut('Tiết ' + first.period + ' (' + sLabel + ')', first.startTime, first.endTime, first);
-          idx++;
+          var rEnd = idx;
+          while (rEnd + 1 < sItems.length && canMergeRegularPair_(sItems[rEnd], sItems[rEnd + 1])) {
+            rEnd++;
+          }
+          var lastReg = sItems[rEnd];
+          var mergedReg = rEnd > idx ? mergeRegularItem_(first, lastReg) : first;
+          var rTag = first.period === lastReg.period
+            ? ('Tiết ' + first.period + ' (' + sLabel + ')')
+            : ('Tiết ' + first.period + '-' + lastReg.period + ' (' + sLabel + ')');
+          pushOut(rTag, first.startTime, lastReg.endTime, mergedReg);
+          idx = rEnd + 1;
         }
       }
     }
@@ -655,6 +664,42 @@ function formatVenue_(room) {
   if (/^r\s*\d+[a-z]?$/i.test(clean)) return 'Phòng ' + clean.replace(/^r\s*/i, '');
   if (/^\d+[a-z]?$/i.test(clean)) return 'Phòng ' + clean;
   return clean;
+}
+
+function toMinutes_(hhmm) {
+  var p = String(hhmm || '0:0').split(':').map(Number);
+  return (p[0] || 0) * 60 + (p[1] || 0);
+}
+
+function parseEngNum_(subject) {
+  var m = String(subject || '').match(/^English \(Eng\s*(\d+)\)$/i);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function canMergeRegularPair_(a, b) {
+  if (a.type !== b.type) return false;
+  if ((a.room || '') !== (b.room || '')) return false;
+  if ((a.teacher || '') !== (b.teacher || '')) return false;
+  var gap = toMinutes_(b.startTime) - toMinutes_(a.endTime);
+  if (gap < 0 || gap > 5) return false;
+  if (a.subjectVi === b.subjectVi) return true;
+  if (a.type === 'english' && parseEngNum_(a.subjectVi) !== null && parseEngNum_(b.subjectVi) !== null) return true;
+  return false;
+}
+
+function mergeRegularItem_(first, last) {
+  var n1 = parseEngNum_(first.subjectVi);
+  var n2 = parseEngNum_(last.subjectVi);
+  if (n1 !== null && n2 !== null && n1 !== n2) {
+    var title = 'English (Eng ' + n1 + '–' + n2 + ')';
+    var note = first.note && last.note && first.note !== last.note ? (first.note + ' | ' + last.note) : first.note;
+    return {
+      period: first.period, startTime: first.startTime, endTime: last.endTime, type: first.type,
+      subjectVi: title, subjectEn: title, teacher: first.teacher, room: first.room,
+      note: note, eventTime: first.eventTime, colorId: first.colorId,
+    };
+  }
+  return first;
 }
 
 function parseEventTimeBounds_(text) {

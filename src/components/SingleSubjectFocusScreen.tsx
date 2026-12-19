@@ -77,7 +77,7 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
       return {
         status: 'live' as const,
         item: activeItem,
-        badgeText: language === 'vi' ? `ĐANG DIỄN RA · CÒN ${remainingMinutes} PHÚT` : `LIVE IN SESSION · ${remainingMinutes}M REMAINING`,
+        badgeText: language === 'vi' ? `Đang diễn ra, còn ${remainingMinutes} phút` : `Live, ${remainingMinutes}m left`,
         timeRemainingText: `${remainingMinutes}m`,
         progressPercent
       };
@@ -87,7 +87,7 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
       return {
         status: 'starting-soon' as const,
         item: nextStartingItem,
-        badgeText: language === 'vi' ? `SẮP BẮT ĐẦU · CÒN ${minutesUntilStart} PHÚT` : `STARTING SOON · IN ${minutesUntilStart} MINUTES`,
+        badgeText: language === 'vi' ? `Sắp bắt đầu, còn ${minutesUntilStart} phút` : `Starts in ${minutesUntilStart}m`,
         timeRemainingText: `${minutesUntilStart}m`,
         progressPercent: 0
       };
@@ -119,6 +119,95 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
   const specialVisual = (isFestival || isHoliday)
     ? getSpecialDayVisual(subject?.eventTheme || detectSpecialDayTheme(`${subject?.subjectVi || ''} ${subject?.note || ''}`))
     : null;
+  const isSpecial = isExam || isFestival || isHoliday;
+
+  if (isSpecial && subject) {
+    const ink = isExam ? '#78350f' : (specialVisual?.inkColor || '#2a3642');
+    const muted = isExam ? '#574224' : (specialVisual?.mutedColor || '#46515c');
+    const bg = isExam ? '#f9f2e4' : (specialVisual?.surfaceBg || '#f3f5f7');
+    const stub = isExam ? '#f0e3c7' : (specialVisual?.stubBg || '#e6eaee');
+    const border = isExam ? 'rgba(120, 53, 15, 0.20)' : (specialVisual?.borderColor || 'rgba(42, 54, 66, 0.20)');
+    const rule = isExam ? 'rgba(120, 53, 15, 0.12)' : (specialVisual?.ruleColor || 'rgba(42, 54, 66, 0.12)');
+    const imgSrc = isExam ? '/illustrations/exam.webp' : specialVisual?.illustrationSrc;
+    const imgW = isExam ? 800 : specialVisual?.illustrationWidth;
+    const imgH = isExam ? 426 : specialVisual?.illustrationHeight;
+    const focusMeta = [
+      isHoliday ? (language === 'vi' ? 'Cả ngày' : 'All day') : (subject.eventTime || subject.time),
+      displayRoom,
+      teacher
+    ].filter(Boolean).join(', ');
+
+    return (
+      <div className="w-full flex justify-center items-center my-auto py-4 sm:py-8 select-text">
+        <motion.article
+          initial={{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }}
+          animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
+          transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+          style={{ backgroundColor: bg, borderColor: border }}
+          className="w-full max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[16px] border overflow-hidden"
+        >
+          {imgSrc && (
+            <div className="px-6 pt-8 pb-2 flex items-center justify-center">
+              <img
+                src={imgSrc}
+                alt=""
+                width={imgW}
+                height={imgH}
+                loading="eager"
+                decoding="async"
+                className="w-auto h-auto max-h-[190px] sm:max-h-[230px] max-w-full object-contain select-none"
+              />
+            </div>
+          )}
+
+          <div className="p-6 sm:p-9 pt-3 sm:pt-4 space-y-3 text-center">
+            <h1
+              className="text-3xl sm:text-5xl font-display font-black tracking-[-0.025em] leading-[1.06] text-balance"
+              style={{ color: ink }}
+            >
+              {subjectName}
+            </h1>
+
+            <p className="text-sm sm:text-base font-bold tabular-nums m-0" style={{ color: muted }}>
+              {focusMeta}
+            </p>
+
+            {!isHoliday && (
+              <div className="pt-1 flex justify-center">
+                <span
+                  className="px-2.5 py-1 rounded-[6px] text-xs font-extrabold leading-none tabular-nums"
+                  style={{
+                    backgroundColor: liveState.status === 'live' ? 'var(--accent)' : stub,
+                    color: liveState.status === 'live' ? '#ffffff' : ink
+                  }}
+                >
+                  {liveState.badgeText}
+                </span>
+              </div>
+            )}
+
+            {liveState.status === 'live' && (
+              <div className="pt-3 max-w-md mx-auto space-y-1.5" style={{ borderColor: rule }}>
+                <div className="h-2 w-full overflow-hidden rounded-[2px]" style={{ backgroundColor: stub }}>
+                  <motion.div
+                    className="h-full origin-left"
+                    style={{ backgroundColor: ink }}
+                    initial={{ transform: 'scaleX(0)' }}
+                    animate={{ transform: `scaleX(${liveState.progressPercent / 100})` }}
+                    transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs font-extrabold tabular-nums" style={{ color: muted }}>
+                  <span>{subject.startTime}</span>
+                  <span style={{ color: ink }}>{subject.endTime}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </motion.article>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full flex justify-center items-center my-auto py-4 sm:py-8 select-none">
@@ -127,13 +216,7 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        className={`w-fit min-w-[300px] max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[28px] px-6 py-8 sm:px-12 sm:py-10 text-center overflow-hidden shadow-puffy space-y-4 sm:space-y-5 flex flex-col items-center justify-center border-[1.5px] ${
-          isExam
-            ? 'bg-gradient-to-br from-[#fffbeb] via-[#fef9e7] to-white border-[#f59e0b]/55'
-            : specialVisual
-              ? `bg-gradient-to-br ${specialVisual.containerClass}`
-              : 'od-glass border-[var(--border)]'
-        }`}
+        className="w-fit min-w-[300px] max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[28px] px-6 py-8 sm:px-12 sm:py-10 text-center overflow-hidden shadow-puffy space-y-4 sm:space-y-5 flex flex-col items-center justify-center border-[1.5px] od-glass border-[var(--border)]"
       >
         {/* Quick Room & Clock Pills */}
         <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
@@ -149,22 +232,7 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
 
         {/* Status Pill */}
         <div className="inline-flex items-center gap-2 flex-wrap justify-center">
-          {isExam && (
-            <span className="px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase bg-[#92400e] text-[#fffbeb] shadow-xs">
-              {language === 'vi' ? 'Kiểm tra / Thi' : 'Exam / Test'}
-            </span>
-          )}
-          {isFestival && specialVisual && (
-            <span className={`px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase border shadow-xs ${specialVisual.badgeClass}`}>
-              {language === 'vi' ? 'Lễ hội & Sự kiện' : 'Festival & Event'}
-            </span>
-          )}
-          {isHoliday && specialVisual && (
-            <span className={`px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase border shadow-xs ${specialVisual.badgeClass}`}>
-              {language === 'vi' ? 'Nghỉ lễ toàn trường' : 'School Holiday'}
-            </span>
-          )}
-          {!isHoliday && (liveState.status === 'live' ? (
+          {liveState.status === 'live' ? (
             <span className="chip-peach px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase shadow-xs tabular-nums flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
               {liveState.badgeText}
@@ -178,19 +246,19 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
             <span className="bg-[var(--surface-solid)] text-[var(--fg-muted)] px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase border border-[var(--border)] shadow-xs">
               {liveState.badgeText}
             </span>
-          ))}
+          )}
         </div>
 
         {/* ONLY THE 1 LIVE SUBJECT (OR VACANT STATE) */}
         {subject ? (
           <div className="space-y-3 sm:space-y-4 max-w-2xl mx-auto w-full pt-1">
-            {typeof subject.period === 'number' && !isHoliday && (
+            {typeof subject.period === 'number' && (
               <span className="text-xs uppercase font-mono text-[var(--fg-muted)] tracking-widest block font-bold tabular-nums">
                 {language === 'vi' ? `Tiết ${subject.period}` : `Period ${subject.period}`} · {subject.eventTime || subject.time}
               </span>
             )}
 
-            <h1 className={`text-4xl sm:text-6xl font-display font-black tracking-tight leading-tight ${isExam ? 'text-[#78350f]' : specialVisual ? specialVisual.titleClass : 'text-[var(--fg)]'}`}>
+            <h1 className="text-4xl sm:text-6xl font-display font-black tracking-tight leading-tight text-[var(--fg)]">
               {subjectName}
             </h1>
 

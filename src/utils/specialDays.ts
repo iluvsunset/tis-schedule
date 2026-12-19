@@ -12,12 +12,36 @@ export interface ParsedSpecialCell {
 }
 
 export interface SpecialDayVisual {
+  /** Solid matte paper surface (no rainbow gradient wash) */
+  surfaceBg: string;
+  /** Subtle hairline border matching the theme ink */
+  borderColor: string;
+  /** Primary deep high-contrast ink (>= 6.9:1 on surfaceBg) */
+  inkColor: string;
+  /** Readable muted body copy ink (>= 5.5:1 on surfaceBg) */
+  mutedColor: string;
+  /** Secondary hairline / divider tint inside the card */
+  ruleColor: string;
+  /** Subtle solid tint for the date stub / button hover */
+  stubBg: string;
+  /** Crisp button fill / border accent */
+  accentBg: string;
+  /** Text color on accentBg */
+  accentFg: string;
+  /** Confetti palette triggered only on explicit user click */
+  confettiColors: string[];
+  /** Custom geometric line-art watermark motif key */
+  motif: 'christmas' | 'tet' | 'midautumn' | 'halloween' | 'national' | 'newyear' | 'celebration' | 'generic';
+  /** Optional static editorial WebP illustration path and intrinsic size */
+  illustrationSrc?: string;
+  illustrationWidth?: number;
+  illustrationHeight?: number;
+  /** Legacy Tailwind utility fallbacks kept minimal for matrix cells */
   containerClass: string;
   iconBoxClass: string;
   badgeClass: string;
   titleClass: string;
   subtitleClass: string;
-  confettiColors: string[];
   iconName: 'pine' | 'gift' | 'fireworks' | 'lantern' | 'sparkles' | 'flag' | 'party' | 'calendar';
 }
 
@@ -817,82 +841,172 @@ export function getSpecialDayVisual(theme?: SpecialDayTheme): SpecialDayVisual {
   switch (theme) {
     case 'christmas':
       return {
-        containerClass: 'from-[#ecfdf5]/85 via-[#fff7ed]/75 to-[#fef2f2]/75 border-[#a7f3d0]',
-        iconBoxClass: 'bg-[#d1fae5] text-[#065f46] border-[#a7f3d0]',
-        badgeClass: 'bg-[#ffe4e6] text-[#9f1239] border-[#fecdd3]',
-        titleClass: 'text-[#065f46]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#c4524f', '#2f6f4e', '#e9b949', '#fff7ed', '#f6d5d8'],
+        surfaceBg: '#f2f5f1',
+        borderColor: 'rgba(19, 78, 56, 0.20)',
+        inkColor: '#134e38',
+        mutedColor: '#3a4a41',
+        ruleColor: 'rgba(19, 78, 56, 0.12)',
+        stubBg: '#e5ece6',
+        accentBg: '#134e38',
+        accentFg: '#f7faf8',
+        confettiColors: ['#8c2632', '#134e38', '#b88b2e', '#e7f0ea', '#f5eceb'],
+        motif: 'christmas',
+        illustrationSrc: '/illustrations/christmas.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 754,
+        containerClass: 'bg-[#f2f5f1] border-[#134e38]/20',
+        iconBoxClass: 'bg-[#e5ece6] text-[#134e38] border-[#134e38]/20',
+        badgeClass: 'bg-[#e5ece6] text-[#134e38] border-[#134e38]/20',
+        titleClass: 'text-[#134e38]',
+        subtitleClass: 'text-[#3a4a41]',
         iconName: 'pine'
       };
     case 'tet':
       return {
-        containerClass: 'from-[#fef2f2]/85 via-[#fef3c7]/70 to-[#fff7ed]/80 border-[#fde68a]',
-        iconBoxClass: 'bg-[#ffe4e6] text-[#9f1239] border-[#fecdd3]',
-        badgeClass: 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
-        titleClass: 'text-[#9f1239]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#dc2626', '#f59e0b', '#fbbf24', '#ffe4e6', '#fffbeb'],
+        surfaceBg: '#fbf2f0',
+        borderColor: 'rgba(143, 29, 36, 0.20)',
+        inkColor: '#8f1d24',
+        mutedColor: '#4f3a36',
+        ruleColor: 'rgba(143, 29, 36, 0.12)',
+        stubBg: '#f4e4e0',
+        accentBg: '#8f1d24',
+        accentFg: '#fdf9f8',
+        confettiColors: ['#a6262e', '#b8821e', '#d9a441', '#f5e6e1', '#fcf6e8'],
+        motif: 'tet',
+        illustrationSrc: '/illustrations/tet.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 831,
+        containerClass: 'bg-[#fbf2f0] border-[#8f1d24]/20',
+        iconBoxClass: 'bg-[#f4e4e0] text-[#8f1d24] border-[#8f1d24]/20',
+        badgeClass: 'bg-[#f4e4e0] text-[#8f1d24] border-[#8f1d24]/20',
+        titleClass: 'text-[#8f1d24]',
+        subtitleClass: 'text-[#4f3a36]',
         iconName: 'fireworks'
       };
     case 'midautumn':
       return {
-        containerClass: 'from-[#fef3c7]/85 via-[#ffedd5]/70 to-[#fffbeb]/85 border-[#fed7aa]',
-        iconBoxClass: 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
-        badgeClass: 'bg-[#ffedd5] text-[#9a3412] border-[#fed7aa]',
-        titleClass: 'text-[#92400e]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#f59e0b', '#ea580c', '#fde68a', '#fb7185', '#fef3c7'],
+        surfaceBg: '#f9f4ea',
+        borderColor: 'rgba(124, 63, 9, 0.20)',
+        inkColor: '#7c3f09',
+        mutedColor: '#524030',
+        ruleColor: 'rgba(124, 63, 9, 0.12)',
+        stubBg: '#f0e5d1',
+        accentBg: '#7c3f09',
+        accentFg: '#fdfaf4',
+        confettiColors: ['#b55d12', '#c88a22', '#7c3f09', '#f2e8d6', '#f9ead8'],
+        motif: 'midautumn',
+        illustrationSrc: '/illustrations/midautumn.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 662,
+        containerClass: 'bg-[#f9f4ea] border-[#7c3f09]/20',
+        iconBoxClass: 'bg-[#f0e5d1] text-[#7c3f09] border-[#7c3f09]/20',
+        badgeClass: 'bg-[#f0e5d1] text-[#7c3f09] border-[#7c3f09]/20',
+        titleClass: 'text-[#7c3f09]',
+        subtitleClass: 'text-[#524030]',
         iconName: 'lantern'
       };
     case 'halloween':
       return {
-        containerClass: 'from-[#ffedd5]/80 via-[#ede9fe]/65 to-[#fff7ed]/80 border-[#fdba74]',
-        iconBoxClass: 'bg-[#ffedd5] text-[#9a3412] border-[#fdba74]',
-        badgeClass: 'bg-[#ede9fe] text-[#5b21b6] border-[#ddd6fe]',
-        titleClass: 'text-[#9a3412]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#ea580c', '#7c3aed', '#f59e0b', '#fed7aa', '#ede9fe'],
+        surfaceBg: '#f7f1f5',
+        borderColor: 'rgba(91, 33, 73, 0.20)',
+        inkColor: '#5b2149',
+        mutedColor: '#4c3b46',
+        ruleColor: 'rgba(91, 33, 73, 0.12)',
+        stubBg: '#ece1e9',
+        accentBg: '#5b2149',
+        accentFg: '#fbf7fa',
+        confettiColors: ['#5b2149', '#b85318', '#8a5d96', '#ede3eb', '#fae9de'],
+        motif: 'halloween',
+        illustrationSrc: '/illustrations/halloween.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 751,
+        containerClass: 'bg-[#f7f1f5] border-[#5b2149]/20',
+        iconBoxClass: 'bg-[#ece1e9] text-[#5b2149] border-[#5b2149]/20',
+        badgeClass: 'bg-[#ece1e9] text-[#5b2149] border-[#5b2149]/20',
+        titleClass: 'text-[#5b2149]',
+        subtitleClass: 'text-[#4c3b46]',
         iconName: 'sparkles'
       };
     case 'national':
       return {
-        containerClass: 'from-[#ffedd5]/65 via-[#fef3c7]/55 to-[#ffe4e6]/55 border-[#fed7aa]',
-        iconBoxClass: 'bg-[#ffe4e6] text-[#9f1239] border-[#fecdd3]',
-        badgeClass: 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
-        titleClass: 'text-[#9a3412]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#d4674a', '#dc2626', '#f59e0b', '#fef3c7', '#ffedd5'],
+        surfaceBg: '#fbf2f0',
+        borderColor: 'rgba(143, 37, 25, 0.20)',
+        inkColor: '#8f2519',
+        mutedColor: '#4f3b35',
+        ruleColor: 'rgba(143, 37, 25, 0.12)',
+        stubBg: '#f4e3de',
+        accentBg: '#8f2519',
+        accentFg: '#fcf8f6',
+        confettiColors: ['#9f2d20', '#c48a1d', '#d4674a', '#f4e4df', '#faf3e3'],
+        motif: 'national',
+        illustrationSrc: '/illustrations/national.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 599,
+        containerClass: 'bg-[#fbf2f0] border-[#8f2519]/20',
+        iconBoxClass: 'bg-[#f4e3de] text-[#8f2519] border-[#8f2519]/20',
+        badgeClass: 'bg-[#f4e3de] text-[#8f2519] border-[#8f2519]/20',
+        titleClass: 'text-[#8f2519]',
+        subtitleClass: 'text-[#4f3b35]',
         iconName: 'flag'
       };
     case 'newyear':
       return {
-        containerClass: 'from-[#fef3c7]/75 via-[#e0f2fe]/60 to-white border-[#fde68a]',
-        iconBoxClass: 'bg-[#e0f2fe] text-[#0369a1] border-[#bae6fd]',
-        badgeClass: 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
-        titleClass: 'text-[#0369a1]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#f59e0b', '#0284c7', '#d4674a', '#fef3c7', '#e0f2fe'],
+        surfaceBg: '#f2f6fa',
+        borderColor: 'rgba(30, 65, 99, 0.22)',
+        inkColor: '#1e4163',
+        mutedColor: '#3a4956',
+        ruleColor: 'rgba(30, 65, 99, 0.14)',
+        stubBg: '#e4ecf4',
+        accentBg: '#1e4163',
+        accentFg: '#f7fafd',
+        confettiColors: ['#1e4163', '#b88b2e', '#3c7399', '#e4ecf4', '#f8f2e2'],
+        motif: 'newyear',
+        containerClass: 'bg-[#f2f6fa] border-[#1e4163]/25',
+        iconBoxClass: 'bg-[#e4ecf4] text-[#1e4163] border-[#1e4163]/20',
+        badgeClass: 'bg-[#e4ecf4] text-[#1e4163] border-[#1e4163]/20',
+        titleClass: 'text-[#1e4163]',
+        subtitleClass: 'text-[#3a4956]',
         iconName: 'fireworks'
       };
     case 'celebration':
       return {
-        containerClass: 'from-[#ffe4e6]/70 via-[#ffedd5]/55 to-[#fef3c7]/50 border-[#fecdd3]',
-        iconBoxClass: 'bg-[#ffe4e6] text-[#9f1239] border-[#fecdd3]',
-        badgeClass: 'bg-[#ffedd5] text-[#9a3412] border-[#fed7aa]',
-        titleClass: 'text-[#9f1239]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#e11d48', '#f59e0b', '#d4674a', '#fecdd3', '#fef3c7'],
+        surfaceBg: '#fbf2f4',
+        borderColor: 'rgba(127, 34, 56, 0.22)',
+        inkColor: '#7f2238',
+        mutedColor: '#4e393f',
+        ruleColor: 'rgba(127, 34, 56, 0.14)',
+        stubBg: '#f4e3e7',
+        accentBg: '#7f2238',
+        accentFg: '#fcf7f8',
+        confettiColors: ['#7f2238', '#c48a1d', '#d4674a', '#f4e3e7', '#faf3e3'],
+        motif: 'celebration',
+        containerClass: 'bg-[#fbf2f4] border-[#7f2238]/25',
+        iconBoxClass: 'bg-[#f4e3e7] text-[#7f2238] border-[#7f2238]/20',
+        badgeClass: 'bg-[#f4e3e7] text-[#7f2238] border-[#7f2238]/20',
+        titleClass: 'text-[#7f2238]',
+        subtitleClass: 'text-[#4e393f]',
         iconName: 'party'
       };
     default:
       return {
-        containerClass: 'from-[#e0f2fe]/60 via-[#fef3c7]/40 to-white border-[#bae6fd]',
-        iconBoxClass: 'bg-[#e0f2fe] text-[#0369a1] border-[#bae6fd]',
-        badgeClass: 'bg-[#fef3c7] text-[#92400e] border-[#fde68a]',
-        titleClass: 'text-[#0369a1]',
-        subtitleClass: 'text-[#483526]',
-        confettiColors: ['#0284c7', '#d4674a', '#f59e0b', '#e0f2fe', '#fef3c7'],
+        surfaceBg: '#f3f5f7',
+        borderColor: 'rgba(42, 54, 66, 0.20)',
+        inkColor: '#2a3642',
+        mutedColor: '#46515c',
+        ruleColor: 'rgba(42, 54, 66, 0.12)',
+        stubBg: '#e6eaee',
+        accentBg: '#2a3642',
+        accentFg: '#f8f9fa',
+        confettiColors: ['#2a3642', '#d4674a', '#b88b2e', '#e7eaee', '#f5f0e6'],
+        motif: 'generic',
+        illustrationSrc: '/illustrations/generic.webp',
+        illustrationWidth: 800,
+        illustrationHeight: 616,
+        containerClass: 'bg-[#f3f5f7] border-[#2a3642]/20',
+        iconBoxClass: 'bg-[#e6eaee] text-[#2a3642] border-[#2a3642]/20',
+        badgeClass: 'bg-[#e6eaee] text-[#2a3642] border-[#2a3642]/20',
+        titleClass: 'text-[#2a3642]',
+        subtitleClass: 'text-[#46515c]',
         iconName: 'calendar'
       };
   }

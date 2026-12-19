@@ -199,31 +199,73 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                   const isExam = item.type === 'exam';
                   const isFestival = item.type === 'festival';
                   const isHoliday = item.type === 'holiday';
+                  const isSpecialCell = isExam || isFestival || isHoliday;
                   const cellVisual = (isFestival || isHoliday)
                     ? getSpecialDayVisual(item.eventTheme || detectSpecialDayTheme(`${item.subjectVi} ${item.note || ''}`))
                     : null;
-                  const metaText = isExam
-                    ? [item.eventTime, item.room ? formatRoomBadge(item.room, language) : ''].filter(Boolean).join(' · ')
-                    : (isHoliday && item.teacher === 'Nghỉ toàn trường'
-                        ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
-                        : (item.teacher || ''));
+                  const specialCellStyle: React.CSSProperties | undefined = isExam
+                    ? { backgroundColor: '#f9f2e4', borderColor: isCurrent ? 'var(--accent)' : 'rgba(120, 53, 15, 0.20)' }
+                    : cellVisual
+                      ? { backgroundColor: cellVisual.surfaceBg, borderColor: isCurrent ? 'var(--accent)' : cellVisual.borderColor }
+                      : undefined;
+                  const specialInk = isExam ? '#78350f' : (cellVisual?.inkColor || '#2a3642');
+                  const specialMuted = isExam ? '#574224' : (cellVisual?.mutedColor || '#46515c');
+                  const specialStub = isExam ? '#f0e3c7' : (cellVisual?.stubBg || '#e6eaee');
+                  const specialBorder = isExam ? 'rgba(120, 53, 15, 0.20)' : (cellVisual?.borderColor || 'rgba(42, 54, 66, 0.20)');
+                  const metaText = isHoliday && item.teacher === 'Nghỉ toàn trường'
+                    ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
+                    : (item.teacher || '');
 
                   return (
                     <td key={day.dayKey} className={`p-1.5 align-top ${isToday ? 'bg-[var(--peach)]/10' : ''}`}>
+                      {isSpecialCell ? (
+                        <div
+                          style={specialCellStyle}
+                          className={`p-2.5 rounded-[10px] border relative ${opacityClass}`}
+                        >
+                          <div className="mb-1 flex items-center gap-1 flex-wrap">
+                            <span
+                              className="px-1.5 py-0.5 rounded-[4px] border text-[9px] font-extrabold leading-none w-fit"
+                              style={{ backgroundColor: specialStub, borderColor: specialBorder, color: specialInk }}
+                            >
+                              {isExam
+                                ? (language === 'vi' ? 'Kiểm tra' : 'Exam')
+                                : isHoliday
+                                  ? (language === 'vi' ? 'Nghỉ lễ' : 'Holiday')
+                                  : (language === 'vi' ? 'Lễ hội' : 'Festival')}
+                            </span>
+                            {isCurrent && (
+                              <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-extrabold leading-none bg-[var(--accent)] text-white w-fit">
+                                {language === 'vi' ? 'Đang diễn ra' : 'Live'}
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className={`font-display font-black text-xs leading-tight tracking-[-0.01em] ${isPast ? 'line-through' : ''}`}
+                            style={{ color: specialInk }}
+                          >
+                            {subjectName}
+                          </div>
+                          {isExam ? (
+                            <div className="text-[10px] font-bold mt-1 space-y-0.5" style={{ color: specialMuted }}>
+                              {item.eventTime && <div className="tabular-nums">{item.eventTime}</div>}
+                              {item.room && <div className="truncate">{formatRoomBadge(item.room, language)}</div>}
+                            </div>
+                          ) : metaText ? (
+                            <div className="text-[10px] font-semibold truncate mt-0.5" style={{ color: specialMuted }}>
+                              {metaText}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
                       <motion.div 
                         whileTap={gestureTokens.subtle.whileTap}
                         className={`p-2.5 rounded-2xl transition-all relative border-[1.5px] ${
                           isCurrent 
                             ? 'bg-white border-[var(--accent)] shadow-puffy ring-2 ring-[var(--accent)]/20' 
-                            : isExam
-                              ? isPast
-                                ? 'bg-[#fffbeb]/50 border-[#fcd34d]/60'
-                                : 'bg-[#fffbeb] border-[#f59e0b]/55 shadow-xs'
-                              : (isFestival || isHoliday) && cellVisual
-                                ? `bg-gradient-to-br ${cellVisual.containerClass} shadow-xs`
-                                : isPast 
-                                  ? 'bg-white/50 border-[#ebdccb]' 
-                                  : 'bg-white border-[#ded0be] hover:border-[#cbbbaa] shadow-xs'
+                            : isPast 
+                              ? 'bg-white/50 border-[#ebdccb]' 
+                              : 'bg-white border-[#ded0be] hover:border-[#cbbbaa] shadow-xs'
                         } ${opacityClass}`}
                       >
                         {isCurrent && (
@@ -232,25 +274,14 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                             <span>{language === 'vi' ? 'Đang học' : 'Live'}</span>
                           </div>
                         )}
-                        {!isCurrent && isExam && (
-                          <div className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider mb-1 bg-[#92400e] text-[#fffbeb] w-fit">
-                            {language === 'vi' ? 'Kiểm tra' : 'Exam'}
-                          </div>
-                        )}
-                        {!isCurrent && (isFestival || isHoliday) && cellVisual && (
-                          <div className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider mb-1 border w-fit ${cellVisual.badgeClass}`}>
-                            {isHoliday
-                              ? (language === 'vi' ? 'Nghỉ lễ' : 'Holiday')
-                              : (language === 'vi' ? 'Lễ hội' : 'Festival')}
-                          </div>
-                        )}
-                        <div className={`font-display font-bold text-xs leading-tight tracking-tight truncate ${isCurrent ? 'text-[var(--fg)] font-black' : isPast ? 'text-[var(--fg-faint)] line-through' : isExam ? 'text-[#78350f]' : 'text-[var(--fg)]'}`}>
+                        <div className={`font-display font-bold text-xs leading-tight tracking-tight truncate ${isCurrent ? 'text-[var(--fg)] font-black' : isPast ? 'text-[var(--fg-faint)] line-through' : 'text-[var(--fg)]'}`}>
                           {subjectName}
                         </div>
-                        <div className={`text-[10px] font-semibold truncate mt-0.5 ${isCurrent ? 'text-[var(--fg-secondary)]' : isExam ? 'text-[#92400e]' : 'text-[var(--fg-muted)]'}`}>
+                        <div className={`text-[10px] font-semibold truncate mt-0.5 ${isCurrent ? 'text-[var(--fg-secondary)]' : 'text-[var(--fg-muted)]'}`}>
                           {metaText}
                         </div>
                       </motion.div>
+                      )}
                     </td>
                   );
                 })}

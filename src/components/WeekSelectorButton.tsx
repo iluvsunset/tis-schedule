@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { WeekTabInfo, Language } from '../types/schedule';
 import { gestureTokens, dropdownVariants } from '../utils/motionTokens';
+import { formatWeekLabel } from '../utils/specialDays';
 
 interface WeekSelectorProps {
   availableWeeks: WeekTabInfo[];
@@ -20,7 +21,7 @@ export const WeekSelectorButton: React.FC<WeekSelectorProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const activeWeekObj = availableWeeks.find(w => w.gid === selectedWeekGid) || availableWeeks[availableWeeks.length - 1];
-  const activeWeekName = activeWeekObj?.name || 'Tuần 5/8';
+  const activeWeekName = formatWeekLabel(activeWeekObj?.name || 'Tuần 21', language);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -76,7 +77,7 @@ export const WeekSelectorButton: React.FC<WeekSelectorProps> = ({
                         : 'text-[var(--fg-secondary)] hover:bg-[var(--surface-active)] hover:text-[var(--fg)]'
                     }`}
                   >
-                    <span>{week.name}</span>
+                    <span>{formatWeekLabel(week.name, language)}</span>
                     {isSelected && (
                       <span className="text-[10px] uppercase font-bold tracking-wider">Active</span>
                     )}

@@ -1771,6 +1771,33 @@ export const SUBJECT_METADATA: Record<SubjectType, {
     text: "text-rose-900 dark:text-rose-200",
     accent: "#f43f5e"
   },
+  festival: {
+    nameVi: "Lễ Hội & Sự Kiện",
+    nameEn: "Festival & Celebration",
+    badgeBg: "bg-rose-500/10 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 border-rose-200 dark:border-rose-800",
+    bg: "bg-rose-500/5 dark:bg-rose-500/10",
+    border: "border-rose-200 dark:border-rose-900/50",
+    text: "text-rose-900 dark:text-rose-200",
+    accent: "#e11d48"
+  },
+  holiday: {
+    nameVi: "Nghỉ Lễ",
+    nameEn: "School Holiday",
+    badgeBg: "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    bg: "bg-emerald-500/5 dark:bg-emerald-500/10",
+    border: "border-emerald-200 dark:border-emerald-900/50",
+    text: "text-emerald-900 dark:text-emerald-200",
+    accent: "#059669"
+  },
+  exam: {
+    nameVi: "Kiểm Tra / Thi",
+    nameEn: "Exam / Test",
+    badgeBg: "bg-amber-500/10 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 border-amber-300 dark:border-amber-800",
+    bg: "bg-amber-500/10 dark:bg-amber-500/10",
+    border: "border-amber-300 dark:border-amber-900/50",
+    text: "text-amber-950 dark:text-amber-200",
+    accent: "#d97706"
+  },
   activity: {
     nameVi: "Hoạt Động / CLB",
     nameEn: "Activity / Club",

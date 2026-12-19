@@ -1,5 +1,6 @@
 import { SCHEDULE_DATA } from '../data/scheduleData';
 import { DaySchedule } from '../types/schedule';
+import { formatRoomLocation } from './specialDays';
 
 export function exportScheduleToICS(days: DaySchedule[] = SCHEDULE_DATA.weekSchedule, className: string = '11-TN') {
   let icsContent = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//TIS Schedule//Lop ${className}//VI\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Thời Khóa Biểu ${className}\r\nX-WR-TIMEZONE:Asia/Ho_Chi_Minh\r\n`;
@@ -26,8 +27,8 @@ export function exportScheduleToICS(days: DaySchedule[] = SCHEDULE_DATA.weekSche
       icsContent += `DTSTART;TZID=Asia/Ho_Chi_Minh:${dateStr}T${startClean}\r\n`;
       icsContent += `DTEND;TZID=Asia/Ho_Chi_Minh:${dateStr}T${endClean}\r\n`;
       icsContent += `SUMMARY:[${className}] ${item.subjectVi} - ${item.teacher}\r\n`;
-      icsContent += `DESCRIPTION:Thời khóa biểu ${className} | Tiết ${item.period} | GV: ${item.teacher} | Ghi chú: ${item.note || ''}\r\n`;
-      icsContent += `LOCATION:Phòng ${item.room || '504'}\r\n`;
+      icsContent += `DESCRIPTION:Thời khóa biểu ${className} | Tiết ${item.period}${item.eventTime ? ` (${item.eventTime})` : ''} | GV: ${item.teacher} | Ghi chú: ${item.note || ''}\r\n`;
+      icsContent += `LOCATION:${formatRoomLocation(item.room || '504')}\r\n`;
       icsContent += `END:VEVENT\r\n`;
     });
   });

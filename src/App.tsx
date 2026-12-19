@@ -18,8 +18,10 @@ import { getVietnamTime, VietnamTimeInfo, getDateStatus } from './utils/vietnamT
 import { checkAndTriggerEveningReminder } from './utils/notificationService';
 import { initCreamyKeyboardListener } from './utils/audio';
 
+const ROOM_CACHE_PREFIX = 'tis_room_cache_v2_';
+
 const DAY_OF_WEEK_MAP: Record<number, DayKey> = {
-  0: 'mon',
+  0: 'sun',
   1: 'mon',
   2: 'tue',
   3: 'wed',
@@ -79,8 +81,9 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window === 'undefined') return 'timeline';
     try {
-      const p = new URLSearchParams(window.location.search).get('view');
-      if (p === 'grid' || p === 'matrix') return 'grid';
+      const params = new URLSearchParams(window.location.search);
+      const p = params.get('view');
+      if (p === 'grid' || p === 'matrix' || params.get('day') === 'all') return 'grid';
     } catch (e) {}
     return 'timeline';
   });
@@ -88,7 +91,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
     if (typeof window === 'undefined') return 'mon';
     try {
       const p = new URLSearchParams(window.location.search).get('day');
-      if (p === 'all' || p === 'mon' || p === 'tue' || p === 'wed' || p === 'thu' || p === 'fri') {
+      if (p === 'mon' || p === 'tue' || p === 'wed' || p === 'thu' || p === 'fri' || p === 'sat' || p === 'sun') {
         return p as DayKey;
       }
     } catch (e) {}
@@ -295,7 +298,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
 
       if (route.isValid) {
         const target = route.viewType === 'room' ? route.roomId : (CLASS_TO_ROOM_MAP[route.classId] || route.roomId);
-        const cached = localStorage.getItem(`tis_room_cache_${target}`);
+        const cached = localStorage.getItem(`${ROOM_CACHE_PREFIX}${target}`);
         if (cached) {
           setScheduleData(JSON.parse(cached));
         }
@@ -308,15 +311,22 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
     const currentVn = getVietnamTime();
     setVnTime(currentVn);
     
-    if (scheduleData) {
-      const todayInSchedule = scheduleData.weekSchedule.find(d => getDateStatus(d.date, currentVn.dateStr) === 'today');
-      if (todayInSchedule) {
-        setSelectedDay(todayInSchedule.dayKey);
-      } else {
-        setSelectedDay(DAY_OF_WEEK_MAP[currentVn.dayOfWeek] || 'mon');
-      }
-    } else {
-      setSelectedDay(DAY_OF_WEEK_MAP[currentVn.dayOfWeek] || 'mon');
+    const resolveDayForSchedule = (data: ScheduleData | null) => {
+      const mapped = DAY_OF_WEEK_MAP[currentVn.dayOfWeek] || 'mon';
+      if (!data || !data.weekSchedule.length) return mapped;
+      const todayInSchedule = data.weekSchedule.find(d => getDateStatus(d.date, currentVn.dateStr) === 'today');
+      if (todayInSchedule) return todayInSchedule.dayKey;
+      if (data.weekSchedule.some(d => d.dayKey === mapped)) return mapped;
+      return data.weekSchedule[0].dayKey;
+    };
+
+    const urlDay = typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('day')
+      : null;
+    const hasExplicitUrlDay = urlDay === 'mon' || urlDay === 'tue' || urlDay === 'wed' || urlDay === 'thu' || urlDay === 'fri' || urlDay === 'sat' || urlDay === 'sun';
+
+    if (!hasExplicitUrlDay) {
+      setSelectedDay(resolveDayForSchedule(scheduleData));
     }
 
     getAllSheetTabs().then((tabs) => {
@@ -332,9 +342,10 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
         fetchLiveRoomSchedule(latestGid, selectedRoomId).then((freshData) => {
           if (freshData) {
             try {
-              localStorage.setItem(`tis_room_cache_${selectedRoomId}`, JSON.stringify(freshData));
+              localStorage.setItem(`${ROOM_CACHE_PREFIX}${selectedRoomId}`, JSON.stringify(freshData));
             } catch (e) {}
             setScheduleData(freshData);
+            if (!hasExplicitUrlDay) setSelectedDay(resolveDayForSchedule(freshData));
           }
         }).catch((e) => console.warn('Initial live room sync fallback:', e));
       } else {
@@ -342,9 +353,10 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
         fetchLiveSchedule(latestGid, selectedClassId).then((freshData) => {
           if (freshData) {
             try {
-              localStorage.setItem(`tis_room_cache_${selectedRoomId}`, JSON.stringify(freshData));
+              localStorage.setItem(`${ROOM_CACHE_PREFIX}${selectedRoomId}`, JSON.stringify(freshData));
             } catch (e) {}
             setScheduleData(freshData);
+            if (!hasExplicitUrlDay) setSelectedDay(resolveDayForSchedule(freshData));
           }
         }).catch((e) => console.warn('Initial live class sync fallback:', e));
       }
@@ -378,7 +390,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
     // Synchronously resolve fallback schedule data to avoid 404 flash
     if (route.isValid) {
       const target = route.viewType === 'room' ? route.roomId : (CLASS_TO_ROOM_MAP[route.classId] || route.roomId);
-      const cached = localStorage.getItem(`tis_room_cache_${target}`);
+      const cached = localStorage.getItem(`${ROOM_CACHE_PREFIX}${target}`);
       if (cached) {
         try {
           setScheduleData(JSON.parse(cached));
@@ -419,7 +431,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
       fetchLiveRoomSchedule(selectedWeekGid, cleanId).then((freshData) => {
         if (freshData) {
           try {
-            localStorage.setItem(`tis_room_cache_${cleanId}`, JSON.stringify(freshData));
+            localStorage.setItem(`${ROOM_CACHE_PREFIX}${cleanId}`, JSON.stringify(freshData));
           } catch (e) {}
           setScheduleData(freshData);
         }
@@ -446,7 +458,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
     fetchLiveSchedule(selectedWeekGid, classId).then((freshData) => {
       if (freshData) {
         try {
-          localStorage.setItem(`tis_room_cache_${cleanRoom}`, JSON.stringify(freshData));
+          localStorage.setItem(`${ROOM_CACHE_PREFIX}${cleanRoom}`, JSON.stringify(freshData));
         } catch (e) {}
         setScheduleData(freshData);
       }
@@ -509,8 +521,9 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
       } else if (e.key === 'f' || e.key === 'F') {
         handleToggleMinimalMode();
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const dayKeys: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-        const currentIndex = dayKeys.indexOf(selectedDay);
+        const availableKeys = scheduleData?.weekSchedule?.map(d => d.dayKey);
+        const dayKeys: DayKey[] = availableKeys && availableKeys.length > 0 ? availableKeys : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const currentIndex = Math.max(0, dayKeys.indexOf(selectedDay));
         if (e.key === 'ArrowRight') {
           const nextIndex = (currentIndex + 1) % dayKeys.length;
           setSelectedDay(dayKeys[nextIndex]);
@@ -522,7 +535,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMinimalMode, selectedDay]);
+  }, [isMinimalMode, selectedDay, scheduleData]);
 
   // Priority load the video intro first before any components
   if (showIntroVideo) {

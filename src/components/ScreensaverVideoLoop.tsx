@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Maximize2, Minimize2, MapPin, User, Calendar, Sparkles, Volume2, VolumeX } from './icons';
+import { Maximize2, Minimize2, MapPin, User, Calendar, Sparkles, Volume2, VolumeX, FileEdit, PartyPopper, PineTree } from './icons';
 import { VietnamTimeInfo, getDateStatus } from '../utils/vietnamTime';
 import { Language, ScheduleData, DayKey, ScheduleItem } from '../types/schedule';
 import { SCHEDULE_DATA } from '../data/scheduleData';
+import { formatRoomBadge } from '../utils/specialDays';
 
 interface ScreensaverVideoLoopProps {
   vnTime: VietnamTimeInfo;
@@ -197,6 +198,26 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
 
     if (periods.length === 0) return null;
 
+    // All-day holiday or festival: show a single clean status card without repeating the same event in "Coming Up"
+    const isAllDaySpecial = (periods[0].type === 'holiday' || periods[0].type === 'festival')
+      && periods.every((p) => p.type === periods[0].type && p.subjectVi === periods[0].subjectVi);
+
+    if (isAllDaySpecial) {
+      const first = periods[0];
+      return {
+        status: 'scheduled' as const,
+        current: first,
+        badgeText: first.type === 'holiday'
+          ? (language === 'vi' ? 'Nghỉ lễ toàn trường' : 'School Holiday')
+          : (language === 'vi' ? 'Lễ hội cả ngày' : 'All-Day Festival'),
+        remainingMinutes: 0,
+        minutesUntilStart: 0,
+        progressPercent: 0,
+        upcoming: [] as ScheduleItem[],
+        dayName: language === 'vi' ? day.dayNameVi : day.dayNameEn,
+      };
+    }
+
     const currentTotalMinutes = vnTime.totalMinutes;
     let activeItem: ScheduleItem | null = null;
     let nextStartingItem: ScheduleItem | null = null;
@@ -255,11 +276,19 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
       };
     }
 
-    // Outside class hours: preview next scheduled lesson
+    // Outside class hours: preview next scheduled item (handle holiday / festival / exam labels)
+    const first = periods[0];
+    const previewBadge = first.type === 'holiday'
+      ? (language === 'vi' ? 'Nghỉ lễ toàn trường' : 'School Holiday')
+      : first.type === 'festival'
+        ? (language === 'vi' ? 'Lễ hội & Hoạt động' : 'Festival & Activity')
+        : first.type === 'exam'
+          ? (language === 'vi' ? 'Bài kiểm tra dự kiến' : 'Upcoming Exam')
+          : (language === 'vi' ? 'Tiết học dự kiến' : 'Next Scheduled Lesson');
     return {
       status: 'scheduled' as const,
-      current: periods[0],
-      badgeText: language === 'vi' ? 'Tiết học dự kiến' : 'Next Scheduled Lesson',
+      current: first,
+      badgeText: previewBadge,
       remainingMinutes: 0,
       minutesUntilStart: 0,
       progressPercent: 0,
@@ -425,7 +454,7 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
                 {lessonInfo.badgeText}
               </span>
               <span className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[11px] sm:text-xs font-mono font-bold tabular-nums bg-[#fef3c7] text-[#92400e] border border-[#fde68a] shadow-xs">
-                {lessonInfo.current.time}
+                {lessonInfo.current.eventTime || lessonInfo.current.time}
               </span>
             </div>
 
@@ -433,7 +462,15 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
             <div className="p-3 sm:p-3.5 rounded-2xl bg-[#fffefc] border-[1.5px] border-[#ebdccb] shadow-xs flex items-center gap-3 sm:gap-3.5 relative overflow-hidden">
               {/* Period squircle badge */}
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa] flex items-center justify-center font-display font-black text-sm sm:text-base shrink-0 shadow-xs tabular-nums">
-                T{lessonInfo.current.period}
+                {lessonInfo.current.type === 'exam' ? (
+                  <FileEdit className="w-5 h-5" />
+                ) : lessonInfo.current.type === 'festival' ? (
+                  <PartyPopper className="w-5 h-5" />
+                ) : lessonInfo.current.type === 'holiday' ? (
+                  <PineTree className="w-5 h-5" />
+                ) : (
+                  `T${lessonInfo.current.period}`
+                )}
               </div>
 
               {/* Subject Title & Teacher */}
@@ -448,10 +485,10 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
                     <span className="truncate max-w-[120px] sm:max-w-[140px]">{lessonInfo.current.teacher || (language === 'vi' ? 'Toàn Trường' : 'All School')}</span>
                   </span>
 
-                  {lessonInfo.current.room && (
+                  {lessonInfo.current.room && lessonInfo.current.type !== 'holiday' && (
                     <span className="flex items-center gap-1 font-mono font-bold text-[var(--accent)] shrink-0">
                       <MapPin className="w-3 h-3 text-[var(--accent)] shrink-0" />
-                      <span>P.{lessonInfo.current.room}</span>
+                      <span>{formatRoomBadge(lessonInfo.current.room, language)}</span>
                     </span>
                   )}
 

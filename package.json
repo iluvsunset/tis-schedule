@@ -9,7 +9,9 @@
     "build:server": "vite build --ssr src/entry-server.tsx --outDir dist/server",
     "build:prerender": "node scripts/prerender.js",
     "build": "tsc && vite build --outDir dist/client && vite build --ssr src/entry-server.tsx --outDir dist/server && node scripts/prerender.js",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync:gcal": "tsx scripts/sync-gcalendar.ts",
+    "sync:gcal:dry": "tsx scripts/sync-gcalendar.ts --dry-run"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

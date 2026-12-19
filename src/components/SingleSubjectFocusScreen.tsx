@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ScheduleData, Language, DayKey } from '../types/schedule';
 import { VietnamTimeInfo, getDateStatus } from '../utils/vietnamTime';
 import { Clock, MapPin } from './icons';
+import { detectSpecialDayTheme, formatRoomBadge, getSpecialDayVisual } from '../utils/specialDays';
 
 interface SingleSubjectFocusScreenProps {
   scheduleData: ScheduleData;
@@ -102,9 +103,22 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
   }, [allPeriods, currentTotalMinutes, isToday, language]);
 
   const subject = liveState.item;
+  const isExam = subject?.type === 'exam';
+  const isFestival = subject?.type === 'festival';
+  const isHoliday = subject?.type === 'holiday' || (allPeriods.length > 0 && allPeriods.every(i => i.type === 'holiday'));
   const subjectName = subject ? (language === 'vi' ? subject.subjectVi : subject.subjectEn) : null;
   const className = subject ? (language === 'vi' ? (subject.classNameVi || currentSchedule.gradeTitleVi) : (subject.classNameEn || currentSchedule.gradeTitleEn)) : '';
-  const teacher = subject?.teacher || (language === 'vi' ? 'Chưa phân công' : 'TBA');
+  const teacher = isExam && subject?.teacher === 'Giám thị'
+    ? (language === 'vi' ? 'Giám thị' : 'Proctor')
+    : isHoliday
+      ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
+      : (subject?.teacher || (language === 'vi' ? 'Chưa phân công' : 'TBA'));
+  const displayRoom = (subject?.type === 'exam' || subject?.type === 'festival') && subject.room
+    ? formatRoomBadge(subject.room, language)
+    : formatRoomBadge(currentSchedule.room, language);
+  const specialVisual = (isFestival || isHoliday)
+    ? getSpecialDayVisual(subject?.eventTheme || detectSpecialDayTheme(`${subject?.subjectVi || ''} ${subject?.note || ''}`))
+    : null;
 
   return (
     <div className="w-full flex justify-center items-center my-auto py-4 sm:py-8 select-none">
@@ -113,13 +127,19 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        className="w-fit min-w-[300px] max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[28px] od-glass px-6 py-8 sm:px-12 sm:py-10 text-center overflow-hidden shadow-puffy space-y-4 sm:space-y-5 flex flex-col items-center justify-center border-[1.5px] border-[var(--border)]"
+        className={`w-fit min-w-[300px] max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[28px] px-6 py-8 sm:px-12 sm:py-10 text-center overflow-hidden shadow-puffy space-y-4 sm:space-y-5 flex flex-col items-center justify-center border-[1.5px] ${
+          isExam
+            ? 'bg-gradient-to-br from-[#fffbeb] via-[#fef9e7] to-white border-[#f59e0b]/55'
+            : specialVisual
+              ? `bg-gradient-to-br ${specialVisual.containerClass}`
+              : 'od-glass border-[var(--border)]'
+        }`}
       >
         {/* Quick Room & Clock Pills */}
         <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
           <span className="flex items-center gap-1.5 bg-[var(--surface-solid)] px-3 py-1 rounded-full border border-[var(--border)] shadow-xs">
             <MapPin className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span>{language === 'vi' ? 'Phòng' : 'Room'} {currentSchedule.room}</span>
+            <span>{displayRoom}</span>
           </span>
           <span className="flex items-center gap-1.5 bg-[var(--surface-solid)] px-3 py-1 rounded-full border border-[var(--border)] shadow-xs">
             <Clock className="w-3.5 h-3.5 text-[var(--accent)]" />
@@ -128,8 +148,23 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
         </div>
 
         {/* Status Pill */}
-        <div className="inline-flex items-center">
-          {liveState.status === 'live' ? (
+        <div className="inline-flex items-center gap-2 flex-wrap justify-center">
+          {isExam && (
+            <span className="px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase bg-[#92400e] text-[#fffbeb] shadow-xs">
+              {language === 'vi' ? 'Kiểm tra / Thi' : 'Exam / Test'}
+            </span>
+          )}
+          {isFestival && specialVisual && (
+            <span className={`px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase border shadow-xs ${specialVisual.badgeClass}`}>
+              {language === 'vi' ? 'Lễ hội & Sự kiện' : 'Festival & Event'}
+            </span>
+          )}
+          {isHoliday && specialVisual && (
+            <span className={`px-3 py-1.5 rounded-full text-xs font-mono font-black tracking-wider uppercase border shadow-xs ${specialVisual.badgeClass}`}>
+              {language === 'vi' ? 'Nghỉ lễ toàn trường' : 'School Holiday'}
+            </span>
+          )}
+          {!isHoliday && (liveState.status === 'live' ? (
             <span className="chip-peach px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase shadow-xs tabular-nums flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
               {liveState.badgeText}
@@ -143,19 +178,19 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
             <span className="bg-[var(--surface-solid)] text-[var(--fg-muted)] px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase border border-[var(--border)] shadow-xs">
               {liveState.badgeText}
             </span>
-          )}
+          ))}
         </div>
 
         {/* ONLY THE 1 LIVE SUBJECT (OR VACANT STATE) */}
         {subject ? (
           <div className="space-y-3 sm:space-y-4 max-w-2xl mx-auto w-full pt-1">
-            {typeof subject.period === 'number' && (
+            {typeof subject.period === 'number' && !isHoliday && (
               <span className="text-xs uppercase font-mono text-[var(--fg-muted)] tracking-widest block font-bold tabular-nums">
-                {language === 'vi' ? `Tiết ${subject.period}` : `Period ${subject.period}`} · {subject.time}
+                {language === 'vi' ? `Tiết ${subject.period}` : `Period ${subject.period}`} · {subject.eventTime || subject.time}
               </span>
             )}
 
-            <h1 className="text-4xl sm:text-6xl font-display font-black text-[var(--fg)] tracking-tight leading-tight">
+            <h1 className={`text-4xl sm:text-6xl font-display font-black tracking-tight leading-tight ${isExam ? 'text-[#78350f]' : specialVisual ? specialVisual.titleClass : 'text-[var(--fg)]'}`}>
               {subjectName}
             </h1>
 

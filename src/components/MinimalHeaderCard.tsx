@@ -46,6 +46,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
     thu: 'T5',
     fri: 'T6',
     sat: 'T7',
+    sun: 'CN',
   };
 
   const dayLabelsEn: Record<DayKey, string> = {
@@ -55,6 +56,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
     thu: 'Thu',
     fri: 'Fri',
     sat: 'Sat',
+    sun: 'Sun',
   };
 
   const dayNamesVi: Record<DayKey, string> = {
@@ -64,6 +66,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
     thu: 'Thứ Năm',
     fri: 'Thứ Sáu',
     sat: 'Thứ Bảy',
+    sun: 'Chủ Nhật',
   };
 
   const dayNamesEn: Record<DayKey, string> = {
@@ -73,6 +76,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
     thu: 'Thursday',
     fri: 'Friday',
     sat: 'Saturday',
+    sun: 'Sunday',
   };
 
   const currentDayData = days.find(d => d.dayKey === selectedDay) || days[0];
@@ -230,7 +234,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
         </div>
 
         {/* Tier 3: Full-Width Day Switcher Tabs */}
-        <div className="grid grid-cols-6 gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border)] w-full shadow-xs">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border)] w-full shadow-xs">
           {days.map((d) => {
             const isSelected = viewMode === 'timeline' && selectedDay === d.dayKey;
             const label = language === 'vi' ? dayLabelsVi[d.dayKey] : dayLabelsEn[d.dayKey];
@@ -243,7 +247,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
                   onSelectDay(d.dayKey);
                   onViewModeChange('timeline');
                 }}
-                className={`relative py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center z-10 ${
+                className={`relative flex-1 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center z-10 ${
                   isSelected 
                     ? 'text-[var(--bg)] font-black' 
                     : 'text-[var(--fg-secondary)] hover:text-[var(--fg)]'

@@ -444,6 +444,10 @@ export const CustomSubjectIcon: React.FC<{ type: SubjectType; className?: string
       return <HomeroomIcon className={className} size={size} />;
     case 'break':
       return <RecessIcon className={className} size={size} />;
+    case 'holiday':
+      return <VietnamHolidayEmblem className={className} size={size} />;
+    case 'exam':
+    case 'festival':
     case 'event':
     default:
       return <EventIcon className={className} size={size} />;

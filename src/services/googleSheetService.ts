@@ -1,6 +1,18 @@
-import { ScheduleData, DaySchedule, ScheduleItem, SubjectType, DayKey, WeekTabInfo, ClassInfo, RoomInfo, INITIAL_ROOMS } from '../types/schedule';
+import { ScheduleData, DaySchedule, ScheduleItem, SubjectType, DayKey, WeekTabInfo, ClassInfo, RoomInfo, SpecialDayTheme, INITIAL_ROOMS } from '../types/schedule';
 import { SCHEDULE_DATA as FALLBACK_DATA, getFallbackRoomSchedule } from '../data/scheduleData';
 import { formatScheduleDate } from '../utils/vietnamTime';
+import {
+  SUBJECT_NAME_MAP,
+  formatTeacherDisplay,
+  isHolidayText,
+  isExamText,
+  isFestivalText,
+  isWholeSchoolOrMergedEventText,
+  isSessionPropagatableEventText,
+  parseHolidayCell,
+  parseFestivalCell,
+  parseExamCell,
+} from '../utils/specialDays';
 
 export interface SheetConfig {
   sheetId: string;
@@ -35,7 +47,7 @@ export async function getAllSheetTabs(sheetId: string = DEFAULT_CONFIG.sheetId):
     const tabs: WeekTabInfo[] = [];
     while ((match = regex.exec(html)) !== null) {
       tabs.push({ 
-        name: match[1].replace(/\\\//g, '/'), 
+        name: match[1].replace(/\\\//g, '/').trim(), 
         gid: match[2],
         isLatest: false
       });
@@ -171,7 +183,7 @@ export function getAvailableClassesFromCSV(rows?: string[][]): ClassInfo[] {
 
     const room = (roomRow[c] || '').trim();
     const rawTeacher = (teacherRow[c] || '').trim();
-    const homeroomTeacher = rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy ');
+    const homeroomTeacher = formatTeacherDisplay(rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy '));
 
     if (rawTitle.includes('11.1') || (rawTitle.includes('11') && !rawTitle.includes('11.2') && !rawTitle.includes('11-2') && !rawTitle.includes('XH'))) {
       baseClasses[0].columnIndex = c;
@@ -258,7 +270,7 @@ export function getAvailableRoomsFromCSV(rows: string[][]): RoomInfo[] {
     if (!roomsMap.has(roomId)) {
       const rawClass = (headerRow[c] || '').trim();
       const rawTeacher = (teacherRow[c] || '').trim();
-      const homeroomTeacher = rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy ');
+      const homeroomTeacher = formatTeacherDisplay(rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy '));
       
       const isPsychology = roomId.toLowerCase().includes('tâm lý') || roomId.toLowerCase().includes('tam ly');
       const floorVi = roomId.startsWith('5') ? 'Tầng 5' : roomId.startsWith('4') ? 'Tầng 4' : roomId.startsWith('3') ? 'Tầng 3' : (isPsychology ? 'Tầng 5' : 'Tầng TIS');
@@ -333,9 +345,12 @@ export const formatTeacherName = (tea: string): string => {
  * Helper to determine subject category for styling
  */
 export const detectSubjectType = (text: string): SubjectType => {
+  if (isHolidayText(text)) return 'holiday';
+  if (isExamText(text)) return 'exam';
+  if (isFestivalText(text)) return 'festival';
   const t = text.toLowerCase();
-  if (t.includes('nghỉ lễ') || t.includes('dã ngoại') || t.includes('field trip') || t.includes('khai giảng') || t.includes('good morning') || t.includes('rehearsal') || t.includes('hội đồng')) return 'event';
-  if (t.includes('shl') || t.includes('sinh hoạt') || t.includes('hướng nghiệp') || t.includes('hđtn')) return 'homeroom';
+  if (t.includes('dã ngoại') || t.includes('field trip') || t.includes('khai giảng') || t.includes('good morning') || t.includes('rehearsal') || t.includes('hội đồng') || t.includes('bế giảng') || t.includes('tổng kết')) return 'event';
+  if (t.includes('shl') || t.includes('sinh hoạt') || t.includes('hướng nghiệp') || t.includes('hđtn') || t.includes('trải nghiệm')) return 'homeroom';
   if (t.includes('science') || t.includes('khoa học tiếng anh') || t.includes('khtn')) return 'science';
   if (t.includes('toán') || t.includes('math')) return 'math';
   if (t.includes('anh') || t.includes('eng') || t.includes('level')) return 'english';
@@ -349,10 +364,21 @@ export const detectSubjectType = (text: string): SubjectType => {
   return 'event';
 };
 
+export interface CleanedSubjectInfo {
+  vi: string;
+  en: string;
+  teacher: string;
+  note: string;
+  type?: SubjectType;
+  room?: string;
+  eventTime?: string;
+  eventTheme?: SpecialDayTheme;
+}
+
 /**
  * Subject Name and Teacher Cleaner
  */
-export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher: string; note: string } => {
+export const cleanSubjectName = (raw: string): CleanedSubjectInfo => {
   if (!raw || raw.trim() === '') {
     return { vi: 'Tự học / Nghỉ', en: 'Self Study / Free', teacher: 'Chưa phân công', note: '' };
   }
@@ -360,14 +386,16 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
   const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
   const firstLine = lines[0] || '';
 
-  // National Holiday
-  if (/nghỉ lễ/i.test(firstLine)) {
-    return {
-      vi: 'Nghỉ Lễ Quốc Khánh',
-      en: 'National Day Holiday',
-      teacher: 'Nghỉ toàn trường',
-      note: firstLine
-    };
+  // Dynamic Holidays (never hardcode 2/9 National Day for other holidays)
+  const holiday = parseHolidayCell(raw);
+  if (holiday) {
+    return holiday;
+  }
+
+  // Exams / Tests (e.g. "KIỂM TRA HKI-LÝ\n7:45 - 8:30\nThư viện")
+  const exam = parseExamCell(raw);
+  if (exam) {
+    return exam;
   }
 
   // Opening Ceremony
@@ -376,7 +404,8 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
       vi: 'Lễ Khai Giảng Năm Học',
       en: 'School Year Opening Ceremony',
       teacher: 'Toàn Trường (All School)',
-      note: lines.join(' • ')
+      note: lines.join(' • '),
+      type: 'event'
     };
   }
 
@@ -386,7 +415,8 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
       vi: 'Rehearsal Lễ Khai Giảng',
       en: 'Ceremony Rehearsal',
       teacher: 'Toàn Trường',
-      note: lines.join(' • ')
+      note: lines.join(' • '),
+      type: 'event'
     };
   }
 
@@ -396,7 +426,8 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
       vi: 'Sinh Hoạt Đầu Tuần (Good Morning)',
       en: 'Morning Assembly (Good Morning)',
       teacher: 'Toàn Trường',
-      note: lines.join(' • ')
+      note: lines.join(' • '),
+      type: 'event'
     };
   }
 
@@ -406,8 +437,15 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
       vi: 'Dã Ngoại Đợt 1 (Field Trip)',
       en: '1st Field Trip',
       teacher: 'Toàn Trường (All School)',
-      note: lines.join(' • ')
+      note: lines.join(' • '),
+      type: 'event'
     };
+  }
+
+  // Festivals & Celebrations (e.g. "HOẠT ĐỘNG GIÁNG SINH", Mid-Autumn, Halloween, Spring Fair)
+  const festival = parseFestivalCell(raw);
+  if (festival) {
+    return festival;
   }
 
   // English multi-line (Level X - Room / Eng X / Teacher)
@@ -441,43 +479,8 @@ export const cleanSubjectName = (raw: string): { vi: string; en: string; teacher
     const sub = parts[0].trim();
     const tea = parts.slice(1).join('-').trim();
 
-    const subMap: Record<string, { vi: string; en: string }> = {
-      'TOÁN': { vi: 'Toán Học', en: 'Mathematics' },
-      'VĂN': { vi: 'Ngữ Văn', en: 'Literature' },
-      'LÝ': { vi: 'Vật Lý', en: 'Physics' },
-      'HÓA': { vi: 'Hóa Học', en: 'Chemistry' },
-      'SINH': { vi: 'Sinh Học', en: 'Biology' },
-      'TIN': { vi: 'Tin Học', en: 'Computer Science' },
-      'GDTC': { vi: 'Giáo Dục Thể Chất', en: 'Physical Education' },
-      'GDQP': { vi: 'Giáo Dục Quốc Phòng', en: 'National Defense Education' },
-      'SHL': { vi: 'Sinh Hoạt Lớp', en: 'Homeroom Period' },
-      'KHTN (LÝ)': { vi: 'KHTN (Vật Lý)', en: 'Natural Science (Physics)' },
-      'KHTN (HÓA)': { vi: 'KHTN (Hóa Học)', en: 'Natural Science (Chemistry)' },
-      'KHTN (SINH)': { vi: 'KHTN (Sinh Học)', en: 'Natural Science (Biology)' },
-      'NT (NHẠC)': { vi: 'Nghệ Thuật (Âm Nhạc)', en: 'Art & Music' },
-      'NT (MĨ THUẬT)': { vi: 'Nghệ Thuật (Mĩ Thuật)', en: 'Fine Arts' },
-      'MĨ THUẬT': { vi: 'Mĩ Thuật', en: 'Fine Arts' },
-      'NHẠC': { vi: 'Âm Nhạc', en: 'Music' },
-      'GDKTPL': { vi: 'Kinh Tế & Pháp Luật', en: 'Economic & Legal Education' },
-      'CĐ TIN': { vi: 'Chuyên Đề Tin Học', en: 'Applied Computer Science' },
-      'CĐ LÝ': { vi: 'Chuyên Đề Vật Lý', en: 'Advanced Physics' },
-      'CĐ HÓA': { vi: 'Chuyên Đề Hóa Học', en: 'Advanced Chemistry' },
-      'CĐ VĂN': { vi: 'Chuyên Đề Ngữ Văn', en: 'Advanced Literature' },
-      'CĐ TOÁN': { vi: 'Chuyên Đề Toán', en: 'Advanced Mathematics' },
-      'LSĐL (ĐỊA)': { vi: 'Lịch Sử & Địa Lý (Địa)', en: 'History & Geography (Geo)' },
-      'LSĐL (SỬ)': { vi: 'Lịch Sử & Địa Lý (Sử)', en: 'History & Geography (Hist)' },
-      'GDĐP': { vi: 'Giáo Dục Địa Phương', en: 'Local Education' },
-      'GDCD': { vi: 'Giáo Dục Công Dân', en: 'Civic Education' },
-      'HĐTN': { vi: 'Hoạt Động Trải Nghiệm', en: 'Experiential Activity' },
-      'CN': { vi: 'Công Nghệ', en: 'Technology' },
-      'SỬ': { vi: 'Lịch Sử', en: 'History' },
-      'ĐỊA': { vi: 'Địa Lý', en: 'Geography' },
-      'MATH': { vi: 'Toán Tiếng Anh (Math)', en: 'English Mathematics' },
-      'SCIENCE': { vi: 'Khoa Học Tiếng Anh (Science)', en: 'English Science' }
-    };
-
     const cleanSub = sub.replace(/\s*\d+$/, '').trim().toUpperCase();
-    const mapped = subMap[cleanSub] || { vi: sub, en: sub };
+    const mapped = SUBJECT_NAME_MAP[cleanSub] || { vi: sub, en: sub };
     return {
       vi: mapped.vi,
       en: mapped.en,
@@ -510,7 +513,7 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
   const gradeCol = matchedClass.columnIndex ?? firstClassCol;
   const room = (roomRow[gradeCol] || matchedClass.room || '504').trim();
   const rawTeacher = (teacherRow[gradeCol] || matchedClass.homeroomTeacher || 'Cô Tiềng').trim();
-  const hrTeacherName = rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy ');
+  const hrTeacherName = formatTeacherDisplay(rawTeacher.replace(/^[CT]\.\s*/i, (m) => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy '));
 
   // Day Definitions & regex matchers
   const daysConfig: { key: DayKey; nameVi: string; nameEn: string; match: RegExp }[] = [
@@ -519,7 +522,8 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
     { key: 'wed', nameVi: 'Thứ Tư', nameEn: 'Wednesday', match: /THỨ\s*TƯ|WEDNESDAY/i },
     { key: 'thu', nameVi: 'Thứ Năm', nameEn: 'Thursday', match: /THỨ\s*NĂM|THURSDAY/i },
     { key: 'fri', nameVi: 'Thứ Sáu', nameEn: 'Friday', match: /THỨ\s*SÁU|FRIDAY/i },
-    { key: 'sat', nameVi: 'Thứ Bảy', nameEn: 'Saturday', match: /THỨ\s*BẢY|SATURDAY/i }
+    { key: 'sat', nameVi: 'Thứ Bảy', nameEn: 'Saturday', match: /THỨ\s*BẢY|SATURDAY/i },
+    { key: 'sun', nameVi: 'Chủ Nhật', nameEn: 'Sunday', match: /CHỦ\s*NHẬT|SUNDAY/i }
   ];
 
   // Universal scan for day header rows across prefix columns
@@ -555,39 +559,33 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
     const startRow = section.startRow;
     const nextDayStartRow = (d < daySections.length - 1) ? daySections[d + 1].startRow : rows.length;
 
-    // Check if entire day is a national holiday / field trip
-    let dayHolidayText = '';
-    for (let r = startRow + 1; r < nextDayStartRow; r++) {
-      const found = rows[r].find(c => /nghỉ lễ|dã ngoại|field trip/i.test(c || ''));
-      if (found) {
-        dayHolidayText = found;
-        break;
-      }
-    }
-
     const formatTime = (t: string) => {
       const [h, m] = (t || '0:0').split(':').map(Number);
       return `${String(h || 0).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
     };
 
-    let activeSpanningEvent: string | null = null;
-    let spanningEventEndTime: string | null = null;
-
-    let currentSession: 'morning' | 'afternoon' = 'morning';
-    const morningItems: ScheduleItem[] = [];
-    const afternoonItems: ScheduleItem[] = [];
+    // Collect period rows per session so whole-session holidays/festivals propagate accurately
+    // without clobbering regular lessons in the other session (e.g. Wed morning classes + afternoon Christmas Activity)
+    interface ParsedPeriodRow {
+      session: 'morning' | 'afternoon';
+      startTime: string;
+      endTime: string;
+      periodText: string;
+      row: string[];
+    }
+    const parsedRows: ParsedPeriodRow[] = [];
+    let scanSession: 'morning' | 'afternoon' = 'morning';
 
     for (let r = startRow + 1; r < nextDayStartRow; r++) {
       const row = rows[r];
       const rowPrefixText = row.slice(0, firstClassCol).join(' ').toUpperCase();
 
       if (rowPrefixText.includes('CHIỀU') || rowPrefixText.includes('AFTERNOON') || rowPrefixText.includes('LUNCH') || rowPrefixText.includes('NGHỈ TRƯA')) {
-        currentSession = 'afternoon';
+        scanSession = 'afternoon';
       } else if (rowPrefixText.includes('SÁNG') || rowPrefixText.includes('MORNING')) {
-        currentSession = 'morning';
+        scanSession = 'morning';
       }
 
-      // Search prefix columns for time range
       let timeText = '';
       let periodText = '';
       for (let c = 0; c < firstClassCol; c++) {
@@ -605,7 +603,66 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
       const timeParts = timeText.split('-').map(t => t.trim());
       const startTime = formatTime(timeParts[0]);
       const endTime = formatTime(timeParts[1]);
+      parsedRows.push({ session: scanSession, startTime, endTime, periodText, row });
+    }
 
+    const detectWholeSessionEvent = (sessionRows: ParsedPeriodRow[]): string => {
+      const relevantRows = sessionRows.filter(pr => !(pr.session === 'afternoon' && pr.startTime >= '16:05' && pr.row.slice(firstClassCol).every(c => !(c || '').trim())));
+      if (relevantRows.length === 0) return '';
+
+      const ownValues = relevantRows
+        .map(pr => (pr.row[gradeCol] || '').trim())
+        .filter(Boolean);
+      const sourceValues = ownValues.length > 0
+        ? ownValues
+        : relevantRows.flatMap(pr => pr.row.slice(firstClassCol).map(c => (c || '').trim()).filter(Boolean));
+
+      if (sourceValues.length === 0) return '';
+      if (!sourceValues.every(v => isSessionPropagatableEventText(v))) return '';
+
+      const uniqueNormalized = new Set(sourceValues.map(v => v.replace(/\s+/g, ' ').trim().toUpperCase()));
+      return uniqueNormalized.size === 1 ? sourceValues[0] : '';
+    };
+
+    const sessionHasAnyClassCell = (sessionRows: ParsedPeriodRow[]): boolean => {
+      return sessionRows.some(pr => {
+        if (pr.session === 'afternoon' && pr.startTime >= '16:05') {
+          return pr.row.slice(firstClassCol).some(c => !!(c || '').trim());
+        }
+        return pr.row.slice(firstClassCol).some(c => !!(c || '').trim());
+      });
+    };
+
+    const morningRows = parsedRows.filter(pr => pr.session === 'morning');
+    const afternoonRows = parsedRows.filter(pr => pr.session === 'afternoon');
+
+    let morningWholeEvent = detectWholeSessionEvent(morningRows);
+    let afternoonWholeEvent = detectWholeSessionEvent(afternoonRows);
+
+    // If a single whole-day holiday/festival/field-trip sits only in morning and afternoon is completely blank, propagate to afternoon
+    if (morningWholeEvent && !afternoonWholeEvent && !sessionHasAnyClassCell(afternoonRows)) {
+      afternoonWholeEvent = morningWholeEvent;
+    } else if (afternoonWholeEvent && !morningWholeEvent && !sessionHasAnyClassCell(morningRows)) {
+      morningWholeEvent = afternoonWholeEvent;
+    }
+
+    let activeSpanningEvent: string | null = null;
+    let spanningEventEndTime: string | null = null;
+    let lastSession: 'morning' | 'afternoon' | null = null;
+
+    const morningItems: ScheduleItem[] = [];
+    const afternoonItems: ScheduleItem[] = [];
+
+    for (const pr of parsedRows) {
+      const { session: currentSession, startTime, endTime, periodText, row } = pr;
+
+      if (lastSession && lastSession !== currentSession) {
+        activeSpanningEvent = null;
+        spanningEventEndTime = null;
+      }
+      lastSession = currentSession;
+
+      const wholeSessionEvent = currentSession === 'morning' ? morningWholeEvent : afternoonWholeEvent;
       let cellValue = (row[gradeCol] || '').trim();
 
       // School day strictly starts at 07:40
@@ -614,26 +671,24 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         continue;
       }
 
-      // If whole day holiday / field trip, propagate
-      if (dayHolidayText) {
-        cellValue = dayHolidayText;
+      // Propagate whole-session holiday / festival / field trip
+      if (wholeSessionEvent) {
+        cellValue = wholeSessionEvent;
       } else if (!cellValue) {
-        // Check for whole-school event across class columns
-        const wholeSchoolEvent = row.slice(firstClassCol).find(c => {
-          const u = (c || '').toUpperCase();
-          return u.includes('NGHỈ LỄ') || u.includes('KHAI GIẢNG') || u.includes('REHEARSAL') || u.includes('GOOD MORNING') || u.includes('DÃ NGOẠI') || u.includes('FIELD TRIP') || u.includes('HỘI ĐỒNG');
-        });
+        // Check for whole-school or horizontally merged exam/festival/holiday across class columns
+        const wholeSchoolEvent = row.slice(firstClassCol).find(c => isWholeSchoolOrMergedEventText((c || '').trim()));
         if (wholeSchoolEvent) {
-          cellValue = wholeSchoolEvent;
+          cellValue = wholeSchoolEvent.trim();
         } else if (activeSpanningEvent && spanningEventEndTime && startTime < spanningEventEndTime) {
-          // Inherit vertically merged spanning event (e.g. Good Morning 07:40 - 09:00 covering Period 2)
+          // Inherit vertically merged spanning event (e.g. Good Morning 07:40 - 09:00 or Exam 07:45 - 09:15)
           cellValue = activeSpanningEvent;
         }
       }
 
-      // Track spanning multi-period event
-      if (cellValue) {
-        const spanMatch = cellValue.match(/(\d{1,2}:\d{2})\s*[-–—]\s*(\d{1,2}:\d{2})/);
+      // Track spanning multi-period event (exams, Good Morning, ceremonies, etc.)
+      if (cellValue && !wholeSessionEvent) {
+        const normalizedCell = cellValue.replace(/[\u2010-\u2015\u2212]/g, '-');
+        const spanMatch = normalizedCell.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
         if (spanMatch) {
           activeSpanningEvent = cellValue;
           spanningEventEndTime = formatTime(spanMatch[2]);
@@ -643,13 +698,13 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         }
       }
 
-      const periodNum = parseInt(periodText, 10) || 
-        (currentSession === 'morning' 
-          ? morningItems.filter(i => i.period !== 'recess').length + 1 
+      const periodNum = parseInt(periodText, 10) ||
+        (currentSession === 'morning'
+          ? morningItems.filter(i => i.period !== 'recess').length + 1
           : afternoonItems.filter(i => i.period !== 'recess').length + 1);
 
       const cleaned = cleanSubjectName(cellValue);
-      const subType = detectSubjectType(cleaned.vi + ' ' + cleaned.note);
+      const subType = cleaned.type || detectSubjectType(cleaned.vi + ' ' + cleaned.note);
 
       const item: ScheduleItem = {
         period: periodNum,
@@ -660,13 +715,15 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         subjectEn: cleaned.en,
         teacher: cleaned.teacher,
         type: subType,
-        room: matchedClass.room || room || '504',
-        note: cleaned.note
+        room: cleaned.room || matchedClass.room || room || '504',
+        note: cleaned.note,
+        ...(cleaned.eventTime ? { eventTime: cleaned.eventTime } : {}),
+        ...(cleaned.eventTheme ? { eventTheme: cleaned.eventTheme } : {})
       };
 
       if (currentSession === 'morning') {
         morningItems.push(item);
-        if (periodNum === 2 && section.dayConfig.key !== 'sat') {
+        if (periodNum === 2 && section.dayConfig.key !== 'sat' && section.dayConfig.key !== 'sun' && !wholeSessionEvent) {
           morningItems.push({
             period: 'recess',
             time: `${endTime} - 09:30`,
@@ -682,7 +739,7 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         }
       } else {
         afternoonItems.push(item);
-        if (periodNum === 2) {
+        if (periodNum === 2 && !wholeSessionEvent) {
           afternoonItems.push({
             period: 'recess',
             time: `${endTime} - 15:20`,
@@ -703,7 +760,7 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
       dayKey: section.dayConfig.key,
       dayNameVi: section.dayConfig.nameVi,
       dayNameEn: section.dayConfig.nameEn,
-      date: section.dateStr || '7/9/2026',
+      date: section.dateStr || '',
       morning: morningItems,
       lunch: {
         time: '11:30 - 13:30',
@@ -829,18 +886,18 @@ export function parseSheetCSVForRoom(csvText: string, targetRoomId: string = '50
   // Base schedule for the primary class in this room
   const baseSchedule = parseSheetCSV(csvText, matchedClass ? matchedClass.id : '11-tn');
 
-  // Enhance items with room and class tags
+  // Enhance items with room (preserving explicit exam/festival venues like Thư viện / Hội trường) and class tags
   const enhancedWeekSchedule = baseSchedule.weekSchedule.map(day => ({
     ...day,
     morning: day.morning.map(item => ({
       ...item,
-      room: matchedRoom.id,
+      room: (item.type === 'exam' || item.type === 'festival') && item.room ? item.room : matchedRoom.id,
       classNameVi: matchedClass ? matchedClass.nameVi : matchedRoom.defaultClassVi,
       classNameEn: matchedClass ? matchedClass.nameEn : matchedRoom.defaultClassEn
     })),
     afternoon: day.afternoon.map(item => ({
       ...item,
-      room: matchedRoom.id,
+      room: (item.type === 'exam' || item.type === 'festival') && item.room ? item.room : matchedRoom.id,
       classNameVi: matchedClass ? matchedClass.nameVi : matchedRoom.defaultClassVi,
       classNameEn: matchedClass ? matchedClass.nameEn : matchedRoom.defaultClassEn
     }))

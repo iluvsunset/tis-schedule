@@ -7,7 +7,22 @@ import { VietnamTimeInfo, getDateStatus, formatScheduleDate } from '../utils/vie
 import { listContainerVariants as containerVariants, listItemVariants as itemVariants } from '../utils/motionTokens';
 import { TimelineCard } from './TimelineCard';
 import { WeekSelectorButton } from './WeekSelectorButton';
-import { Sun, Sunset, Coffee, Utensils, Sparkles } from './icons';
+import { Sun, Sunset, Coffee, Utensils, Sparkles, FileEdit, Gift, PineTree, PartyPopper, Fireworks, Lantern, Flag, Calendar } from './icons';
+import { detectSpecialDayTheme, formatRoomBadge, getSpecialDayVisual, SpecialDayVisual } from '../utils/specialDays';
+
+const SpecialDayIcon: React.FC<{ name: SpecialDayVisual['iconName']; className?: string }> = ({ name, className }) => {
+  switch (name) {
+    case 'pine': return <PineTree className={className} />;
+    case 'gift': return <Gift className={className} />;
+    case 'fireworks': return <Fireworks className={className} />;
+    case 'lantern': return <Lantern className={className} />;
+    case 'flag': return <Flag className={className} />;
+    case 'party': return <PartyPopper className={className} />;
+    case 'calendar': return <Calendar className={className} />;
+    case 'sparkles':
+    default: return <Sparkles className={className} />;
+  }
+};
 
 interface TimelineViewProps {
   selectedDay: DayKey;
@@ -76,7 +91,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         return ['literature', 'english'].includes(item.type);
       }
       if (activeFilter === 'activity') {
-        return ['pe', 'homeroom', 'event'].includes(item.type);
+        return ['pe', 'homeroom', 'event', 'festival'].includes(item.type);
       }
       return item.type === activeFilter;
     });
@@ -85,20 +100,71 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const morningItems = filterItems(dayData.morning);
   const afternoonItems = filterItems(dayData.afternoon);
 
+  const nonBreakMorning = dayData.morning.filter(i => i.type !== 'break');
+  const nonBreakAfternoon = dayData.afternoon.filter(i => i.type !== 'break');
+  const allNonBreakItems = [...nonBreakMorning, ...nonBreakAfternoon];
+
   // Lesson counts (excluding breaks)
   const morningLessons = morningItems.filter(i => i.type !== 'break').length;
   const afternoonLessons = afternoonItems.filter(i => i.type !== 'break').length;
   const totalLessons = morningLessons + afternoonLessons;
 
-  // Check if entire day is a national holiday
-  const isAllDayHoliday = React.useMemo(() => {
-    const holidayMorning = dayData.morning.filter(i => i.type !== 'break').every(i => /nghỉ lễ/i.test(i.subjectVi) || /holiday/i.test(i.subjectEn));
-    const holidayAfternoon = dayData.afternoon.filter(i => i.type !== 'break').every(i => /nghỉ lễ/i.test(i.subjectVi) || /holiday/i.test(i.subjectEn));
-    return (dayData.morning.length > 0 || dayData.afternoon.length > 0) && holidayMorning && holidayAfternoon;
-  }, [dayData]);
+  // Deduplicated exam items (merged multi-period exams count once)
+  const uniqueExams = React.useMemo(() => {
+    const seen = new Set<string>();
+    const list: ScheduleItem[] = [];
+    for (const item of allNonBreakItems) {
+      if (item.type !== 'exam') continue;
+      const key = `${item.subjectVi}|${item.eventTime || ''}|${item.room || ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(item);
+      }
+    }
+    return list;
+  }, [allNonBreakItems]);
 
-  const triggerCelebrationConfetti = (e?: React.MouseEvent) => {
-    const origin = e 
+  const isHolidayItem = (i: ScheduleItem) => i.type === 'holiday' || /nghỉ lễ|holiday/i.test(i.subjectVi) || /holiday/i.test(i.subjectEn);
+  const isFestivalItem = (i: ScheduleItem) => i.type === 'festival';
+
+  // Detect all-day holiday / festival / exam day (requires at least 1 non-break entry!)
+  const isAllDayHoliday = React.useMemo(() => {
+    return allNonBreakItems.length > 0 && allNonBreakItems.every(isHolidayItem);
+  }, [allNonBreakItems]);
+
+  const isAllDayFestival = React.useMemo(() => {
+    return !isAllDayHoliday && allNonBreakItems.length > 0 && allNonBreakItems.every(isFestivalItem);
+  }, [isAllDayHoliday, allNonBreakItems]);
+
+  const isAllDayExam = React.useMemo(() => {
+    return !isAllDayHoliday && !isAllDayFestival && allNonBreakItems.length > 0 && allNonBreakItems.every(i => i.type === 'exam');
+  }, [isAllDayHoliday, isAllDayFestival, allNonBreakItems]);
+
+  // Detect session-long holiday or festival (e.g. Wednesday afternoon "HOẠT ĐỘNG GIÁNG SINH")
+  const getSessionSpecial = (items: ScheduleItem[]): ScheduleItem | null => {
+    const nb = items.filter(i => i.type !== 'break');
+    if (nb.length === 0) return null;
+    const first = nb[0];
+    if (!isHolidayItem(first) && !isFestivalItem(first)) return null;
+    const sameTypeAndTitle = nb.every(i =>
+      (isHolidayItem(first) ? isHolidayItem(i) : isFestivalItem(i)) && i.subjectVi === first.subjectVi
+    );
+    return sameTypeAndTitle ? first : null;
+  };
+
+  const morningSessionSpecial = !searchQuery.trim() ? getSessionSpecial(morningItems) : null;
+  const afternoonSessionSpecial = !searchQuery.trim() ? getSessionSpecial(afternoonItems) : null;
+
+  const regularLessonCount = allNonBreakItems.filter(i => i.type !== 'exam' && i.type !== 'holiday' && i.type !== 'festival').length;
+
+  const primarySpecialItem = isAllDayHoliday || isAllDayFestival ? allNonBreakItems[0] : null;
+  const primarySpecialTheme = primarySpecialItem
+    ? (primarySpecialItem.eventTheme || detectSpecialDayTheme(`${primarySpecialItem.subjectVi} ${primarySpecialItem.note || ''}`))
+    : 'generic';
+  const primarySpecialVisual = getSpecialDayVisual(primarySpecialTheme);
+
+  const triggerCelebrationConfetti = (e?: React.MouseEvent, colors?: string[]) => {
+    const origin = e
       ? { x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight }
       : { x: 0.5, y: 0.5 };
 
@@ -106,7 +172,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
       particleCount: 75,
       spread: 70,
       origin,
-      colors: ['#d4674a', '#f7e7a9', '#d3e3c4', '#f6d5d8', '#d4e4ea']
+      colors: colors || ['#d4674a', '#f7e7a9', '#d3e3c4', '#f6d5d8', '#d4e4ea']
     });
   };
 
@@ -157,6 +223,87 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     return { isCurrent: false, isPast: false, remainingMinutes: 0 };
   })();
 
+  // Format day subtitle accurately for holidays, festivals, exam days, and mixed days
+  const daySubtitle = (() => {
+    if (isAllDayHoliday) {
+      return language === 'vi' ? 'Ngày nghỉ lễ toàn trường' : 'All-day school holiday';
+    }
+    if (isAllDayFestival) {
+      return language === 'vi' ? 'Lễ hội & hoạt động cả ngày' : 'All-day festival & activity';
+    }
+    if (isAllDayExam) {
+      return language === 'vi'
+        ? `Ngày kiểm tra · ${uniqueExams.length} bài thi`
+        : `Exam day · ${uniqueExams.length} ${uniqueExams.length === 1 ? 'exam' : 'exams'}`;
+    }
+    if (allNonBreakItems.length === 0) {
+      return language === 'vi' ? 'Không có lịch học trong ngày' : 'No scheduled periods';
+    }
+    const parts: string[] = [];
+    if (regularLessonCount > 0) {
+      parts.push(language === 'vi' ? `${regularLessonCount} tiết học` : `${regularLessonCount} ${regularLessonCount === 1 ? 'lesson' : 'lessons'}`);
+    } else if (totalLessons > 0 && uniqueExams.length === 0 && !morningSessionSpecial && !afternoonSessionSpecial) {
+      parts.push(language === 'vi' ? `Tổng cộng ${totalLessons} tiết học trong ngày` : `${totalLessons} total lessons today`);
+    }
+    if (uniqueExams.length > 0) {
+      parts.push(language === 'vi' ? `${uniqueExams.length} bài kiểm tra` : `${uniqueExams.length} ${uniqueExams.length === 1 ? 'exam' : 'exams'}`);
+    }
+    if (morningSessionSpecial) {
+      parts.push(language === 'vi' ? morningSessionSpecial.subjectVi : morningSessionSpecial.subjectEn);
+    }
+    if (afternoonSessionSpecial && afternoonSessionSpecial.subjectVi !== morningSessionSpecial?.subjectVi) {
+      parts.push(language === 'vi' ? afternoonSessionSpecial.subjectVi : afternoonSessionSpecial.subjectEn);
+    }
+    return parts.join(' · ');
+  })();
+
+  const renderSessionSpecialCard = (special: ScheduleItem, sessionTimeRange: string, sessionKey: string) => {
+    const theme = special.eventTheme || detectSpecialDayTheme(`${special.subjectVi} ${special.note || ''}`);
+    const visual = getSpecialDayVisual(theme);
+    const isHol = isHolidayItem(special);
+    const title = language === 'vi' ? special.subjectVi : special.subjectEn;
+    const iconName = isHol ? visual.iconName : (theme === 'christmas' ? 'gift' : visual.iconName);
+
+    return (
+      <motion.div
+        key={`session-special-${sessionKey}-${selectedDay}`}
+        initial={{ opacity: 0, scale: 0.98, y: 6 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.28 }}
+        whileTap={{ scale: 0.99 }}
+        onClick={(e) => triggerCelebrationConfetti(e, visual.confettiColors)}
+        className={`rounded-3xl p-6 sm:p-8 border-[1.5px] bg-gradient-to-br ${visual.containerClass} text-center space-y-3 shadow-xs cursor-pointer select-none transition-transform hover:-translate-y-0.5`}
+      >
+        <div className={`w-12 h-12 rounded-2xl border mx-auto flex items-center justify-center shadow-xs ${visual.iconBoxClass}`}>
+          <SpecialDayIcon name={iconName} className="w-6 h-6" />
+        </div>
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border ${visual.badgeClass}`}>
+            {isHol
+              ? (language === 'vi' ? 'Nghỉ lễ' : 'Holiday')
+              : (language === 'vi' ? 'Lễ hội & Sự kiện' : 'Festival & Event')}
+          </span>
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold tabular-nums bg-white/80 text-[var(--fg-secondary)] border border-[var(--border)]">
+            {special.eventTime || sessionTimeRange}
+          </span>
+          {special.room && isFestivalItem(special) && special.room.trim().toLowerCase() !== (currentSchedule.room || '').trim().toLowerCase() && (
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/80 text-[var(--fg-secondary)] border border-[var(--border)]">
+              {formatRoomBadge(special.room, language)}
+            </span>
+          )}
+        </div>
+        <h4 className={`text-xl sm:text-2xl font-display font-black tracking-tight ${visual.titleClass}`}>
+          {title}
+        </h4>
+        <p className={`text-xs sm:text-sm font-medium max-w-sm mx-auto ${visual.subtitleClass}`}>
+          {isHol
+            ? (language === 'vi' ? 'Không có tiết học trong buổi này. (Nhấn để mừng lễ)' : 'No classes during this session. (Tap to celebrate)')
+            : (language === 'vi' ? 'Hoạt động toàn trường thay cho tiết học thường lệ. (Nhấn để tung hoa)' : 'School-wide celebration replacing regular periods. (Tap to celebrate)')}
+        </p>
+      </motion.div>
+    );
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6 select-none relative z-20 w-full">
       
@@ -174,14 +321,28 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <div className="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-[#fef3c7]/40 blur-2xl" />
           </div>
 
-          {/* Left: Day Title, Date */}
+          {/* Left: Day Title, Date & Exam/Special Pill */}
           <div className="space-y-1.5 min-w-0 relative z-10 pt-1">
-            <h2 className="text-2xl sm:text-3xl font-display font-black text-[var(--fg)] tracking-tight leading-snug">
-              {dayTitle}
-            </h2>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-2xl sm:text-3xl font-display font-black text-[var(--fg)] tracking-tight leading-snug">
+                {dayTitle}
+              </h2>
+              {uniqueExams.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-black uppercase tracking-wider bg-[#fef3c7] text-[#92400e] border border-[#fcd34d] shadow-xs flex items-center gap-1.5 shrink-0">
+                  <FileEdit className="w-3.5 h-3.5 text-[#b45309]" />
+                  <span>{language === 'vi' ? `${uniqueExams.length} bài kiểm tra` : `${uniqueExams.length} ${uniqueExams.length === 1 ? 'Exam' : 'Exams'}`}</span>
+                </span>
+              )}
+              {(isAllDayFestival || morningSessionSpecial && isFestivalItem(morningSessionSpecial) || afternoonSessionSpecial && isFestivalItem(afternoonSessionSpecial)) && (
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-black uppercase tracking-wider bg-[#ffe4e6] text-[#9f1239] border border-[#fecdd3] shadow-xs flex items-center gap-1.5 shrink-0">
+                  <PartyPopper className="w-3.5 h-3.5 text-[#e11d48]" />
+                  <span>{language === 'vi' ? 'Lễ hội' : 'Festival'}</span>
+                </span>
+              )}
+            </div>
 
-            <p className="text-xs sm:text-sm text-[var(--fg-muted)] font-semibold flex items-center gap-2">
-              <span>{language === 'vi' ? `Tổng cộng ${totalLessons} tiết học trong ngày` : `${totalLessons} total lessons today`}</span>
+            <p className="text-xs sm:text-sm text-[var(--fg-muted)] font-semibold flex items-center gap-2 flex-wrap">
+              <span>{daySubtitle}</span>
               {isToday && (
                 <>
                   <span>•</span>
@@ -219,28 +380,108 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
         </motion.div>
       )}
 
-      {/* If All-Day Holiday: Show Celebration Card */}
-      {isAllDayHoliday ? (
+      {/* All-Day Holiday or All-Day Festival Celebration Card (dynamic title & theme) */}
+      {(isAllDayHoliday || isAllDayFestival) && primarySpecialItem ? (
         <motion.div 
-          key={`holiday-${selectedDay}`}
+          key={`special-${selectedDay}`}
           initial={{ opacity: 0, scale: 0.98, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          onClick={(e) => triggerCelebrationConfetti(e)}
-          className="bg-white rounded-3xl p-8 sm:p-12 border-[1.5px] border-[var(--border)] bg-gradient-to-br from-[#ffedd5]/40 via-[#fef3c7]/30 to-white text-center space-y-3.5 shadow-puffy cursor-pointer select-none"
+          onClick={(e) => triggerCelebrationConfetti(e, primarySpecialVisual.confettiColors)}
+          className={`rounded-3xl p-8 sm:p-12 border-[1.5px] bg-gradient-to-br ${primarySpecialVisual.containerClass} text-center space-y-4 shadow-puffy cursor-pointer select-none`}
         >
-          <Sparkles className="w-9 h-9 text-[var(--accent)] mx-auto animate-pulse" />
-          <h3 className="text-xl sm:text-3xl font-display font-black text-[var(--fg)] tracking-tight">
-            {language === 'vi' ? 'NGHỈ LỄ QUỐC KHÁNH 2/9' : 'VIETNAM NATIONAL DAY HOLIDAY'}
+          <div className={`w-16 h-16 rounded-3xl border mx-auto flex items-center justify-center shadow-sm ${primarySpecialVisual.iconBoxClass}`}>
+            <SpecialDayIcon
+              name={isAllDayFestival && primarySpecialTheme === 'christmas' ? 'gift' : primarySpecialVisual.iconName}
+              className="w-8 h-8"
+            />
+          </div>
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <span className={`px-3 py-1 rounded-full text-[11px] font-mono font-black uppercase tracking-wider border ${primarySpecialVisual.badgeClass}`}>
+              {isAllDayHoliday
+                ? (language === 'vi' ? 'Nghỉ lễ toàn trường' : 'School Holiday')
+                : (language === 'vi' ? 'Lễ hội & Sự kiện cả ngày' : 'All-Day Festival')}
+            </span>
+            {primarySpecialItem.eventTime && (
+              <span className="px-3 py-1 rounded-full text-[11px] font-mono font-bold tabular-nums bg-white/80 text-[var(--fg-secondary)] border border-[var(--border)]">
+                {primarySpecialItem.eventTime}
+              </span>
+            )}
+          </div>
+          <h3 className={`text-2xl sm:text-4xl font-display font-black tracking-tight uppercase ${primarySpecialVisual.titleClass}`}>
+            {language === 'vi' ? primarySpecialItem.subjectVi : primarySpecialItem.subjectEn}
           </h3>
-          <p className="text-xs sm:text-sm text-[var(--fg-secondary)] font-medium max-w-md mx-auto">
-            {language === 'vi' 
-              ? 'Toàn trường TIS nghỉ lễ theo quy định. Không có tiết học trong ngày. (Nhấn để mừng lễ ✨)' 
-              : 'All TIS classes are off in observance of National Day. (Tap to celebrate ✨)'}
+          <p className={`text-xs sm:text-sm font-medium max-w-md mx-auto ${primarySpecialVisual.subtitleClass}`}>
+            {isAllDayHoliday
+              ? (language === 'vi'
+                  ? 'Toàn trường TIS nghỉ lễ. Không có tiết học trong ngày. (Nhấn để mừng lễ)'
+                  : 'All TIS classes are off for this holiday. (Tap to celebrate)')
+              : (language === 'vi'
+                  ? 'Toàn trường tham gia lễ hội & hoạt động đặc biệt cả ngày. (Nhấn để tung hoa)'
+                  : 'School-wide festival & celebration all day long. (Tap to celebrate)')}
+          </p>
+        </motion.div>
+      ) : allNonBreakItems.length === 0 ? (
+        /* Empty / Unsupported day fallback — never mislabel as 2/9 National Day */
+        <motion.div
+          key={`empty-${selectedDay}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="bg-white rounded-3xl p-8 sm:p-12 border-[1.5px] border-dashed border-[var(--border)] text-center space-y-3 shadow-puffy"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border)] mx-auto flex items-center justify-center text-[var(--fg-muted)]">
+            <Calendar className="w-6 h-6" />
+          </div>
+          <h3 className="text-lg sm:text-2xl font-display font-black text-[var(--fg)] tracking-tight">
+            {language === 'vi' ? 'Không có lịch học cho ngày này' : 'No schedule for this day'}
+          </h3>
+          <p className="text-xs sm:text-sm text-[var(--fg-muted)] font-medium max-w-md mx-auto">
+            {language === 'vi'
+              ? 'Ngày này chưa có dữ liệu tiết học trong bảng thời khóa biểu.'
+              : 'This day has no scheduled classes in the current timetable sheet.'}
           </p>
         </motion.div>
       ) : (
-        /* Regular Day Morning & Afternoon Bento Grid (Spacious, Expansive 2-Column Desktop) */
+        /* Regular Day / Exam Day / Half-Day Festival Bento Grid */
+        <div className="space-y-5 sm:space-y-6">
+          {/* Compact Exam Overview Strip when the day has exams */}
+          {uniqueExams.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25 }}
+              className="rounded-3xl p-4 sm:p-5 border-[1.5px] border-[#fcd34d] bg-gradient-to-r from-[#fffbeb] via-[#fef3c7]/70 to-[#fff7ed] shadow-puffy flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#fde68a]/80 border border-[#fcd34d] flex items-center justify-center text-[#92400e] shrink-0">
+                  <FileEdit className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-display font-black text-sm sm:text-base text-[#78350f] tracking-tight">
+                      {isAllDayExam
+                        ? (language === 'vi' ? 'Ngày Kiểm Tra Tập Trung' : 'Scheduled Exam Day')
+                        : (language === 'vi' ? 'Có Bài Kiểm Tra Hôm Nay' : 'Exams Scheduled Today')}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase bg-[#92400e] text-[#fffbeb]">
+                      {uniqueExams.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap mt-1 text-xs font-semibold text-[#92400e]">
+                    {uniqueExams.map((ex, idx) => (
+                      <span key={`ex-summary-${idx}`} className="inline-flex items-center gap-1.5 bg-white/75 px-2.5 py-0.5 rounded-full border border-[#fcd34d]/80">
+                        <span className="font-bold text-[#78350f]">{language === 'vi' ? ex.subjectVi : ex.subjectEn}</span>
+                        {ex.eventTime && <span className="font-mono tabular-nums text-[11px]">{ex.eventTime}</span>}
+                        {ex.room && <span className="text-[11px] text-[#b45309]">· {formatRoomBadge(ex.room, language)}</span>}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 lg:gap-8 items-start w-full min-w-0">
           
           {/* Column 1 (Left): Morning Session Section */}
@@ -261,7 +502,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </span>
             </div>
 
-            {morningItems.length === 0 ? (
+            {morningSessionSpecial ? (
+              renderSessionSpecialCard(morningSessionSpecial, '07:40 – 11:55', 'morning')
+            ) : morningItems.length === 0 ? (
               <div className="p-8 text-center text-xs text-[var(--fg-muted)] rounded-2xl border-[1.5px] border-dashed border-[var(--border)] bg-[#faf8f2] font-medium">
                 {language === 'vi' ? 'Không có tiết học nào phù hợp bộ lọc' : 'No periods matching filter'}
               </div>
@@ -365,7 +608,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 </span>
               </div>
 
-              {afternoonItems.length === 0 ? (
+              {afternoonSessionSpecial ? (
+                renderSessionSpecialCard(afternoonSessionSpecial, '13:30 – 16:05', 'afternoon')
+              ) : afternoonItems.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[var(--fg-muted)] rounded-2xl border-[1.5px] border-dashed border-[var(--border)] bg-[#faf8f2] font-medium">
                   {language === 'vi' ? 'Không có tiết học buổi chiều' : 'No afternoon classes'}
                 </div>
@@ -396,6 +641,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </div>
 
           </div>
+        </div>
         </div>
       )}
     </div>

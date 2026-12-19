@@ -50,6 +50,14 @@ import {
   Globe02Icon,
   VolumeHighIcon,
   VolumeOffIcon,
+  FileEditIcon,
+  GiftIcon,
+  PineTreeIcon,
+  PartyIcon,
+  FireworksIcon,
+  LanternIcon,
+  Flag01Icon,
+  Award01Icon,
 } from 'hugeicons-react';
 
 /**
@@ -127,3 +135,13 @@ export const HeartHandshake = wrap(FavouriteIcon, 'HeartHandshake');
 export const Coffee = wrap(Coffee01Icon, 'Coffee');
 export const Utensils = wrap(Restaurant01Icon, 'Utensils');
 export const Earth = wrap(Globe02Icon, 'Earth');
+
+// --- Special day / festival / exam glyphs ------------------------------------
+export const FileEdit = wrap(FileEditIcon, 'FileEdit');
+export const Gift = wrap(GiftIcon, 'Gift');
+export const PineTree = wrap(PineTreeIcon, 'PineTree');
+export const PartyPopper = wrap(PartyIcon, 'PartyPopper');
+export const Fireworks = wrap(FireworksIcon, 'Fireworks');
+export const Lantern = wrap(LanternIcon, 'Lantern');
+export const Flag = wrap(Flag01Icon, 'Flag');
+export const Award = wrap(Award01Icon, 'Award');

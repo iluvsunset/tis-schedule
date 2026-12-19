@@ -24,6 +24,7 @@ import {
   isNotificationSupported 
 } from '../utils/notificationService';
 import { dropdownMenuVariants } from '../utils/motionTokens';
+import { formatTeacherDisplay } from '../utils/specialDays';
 
 interface NavbarProps {
   language: Language;
@@ -83,10 +84,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     ? (matchedClass?.nameVi || scheduleData?.gradeTitleVi || (scheduleData ? 'Lớp 11-TN' : 'Chưa xác định')) 
     : (matchedClass?.nameEn || scheduleData?.gradeTitleEn || (scheduleData ? 'Grade 11-TN' : 'Not Found'));
   const currentRoom = scheduleData?.room || '504';
-  const currentTeacher = scheduleData?.homeroomTeacher?.name || (scheduleData ? 'Cô Tiềng' : '—');
+  const currentTeacher = formatTeacherDisplay(scheduleData?.homeroomTeacher?.name || (scheduleData ? 'Cô Tiềng' : '—'));
 
-  const dayLabelsVi: Record<DayKey, string> = { mon: 'T2', tue: 'T3', wed: 'T4', thu: 'T5', fri: 'T6', sat: 'T7' };
-  const dayLabelsEn: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat' };
+  const dayLabelsVi: Record<DayKey, string> = { mon: 'T2', tue: 'T3', wed: 'T4', thu: 'T5', fri: 'T6', sat: 'T7', sun: 'CN' };
+  const dayLabelsEn: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
 
   const clearCountdown = () => {
     if (countdownIntervalRef.current) {

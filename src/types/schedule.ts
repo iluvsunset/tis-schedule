@@ -10,6 +10,9 @@ export type SubjectType =
   | 'pe' 
   | 'homeroom' 
   | 'event' 
+  | 'festival'
+  | 'holiday'
+  | 'exam'
   | 'activity'
   | 'humanities'
   | 'break';
@@ -20,7 +23,7 @@ export type ThemeKey = 'light';
 
 export type ViewMode = 'timeline' | 'grid';
 
-export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export interface ClassInfo {
   id: string; // '6', '7', '8', '9', '10-tn', '10-nt', '11-tn', '12-tn'
@@ -51,7 +54,21 @@ export interface ScheduleItem {
   classNameVi?: string;
   classNameEn?: string;
   note?: string;
+  /** Exact event/exam window when different from the period slot (e.g. "07:45 - 09:15") */
+  eventTime?: string;
+  /** Optional semantic visual theme for holidays/festivals (e.g. "christmas", "tet", "midautumn") */
+  eventTheme?: SpecialDayTheme;
 }
+
+export type SpecialDayTheme =
+  | 'christmas'
+  | 'tet'
+  | 'midautumn'
+  | 'halloween'
+  | 'national'
+  | 'newyear'
+  | 'celebration'
+  | 'generic';
 
 export interface LunchBreak {
   time: string;

@@ -5,6 +5,7 @@ import { SCHEDULE_DATA } from '../data/scheduleData';
 import { VietnamTimeInfo, getDateStatus } from '../utils/vietnamTime';
 import { WeekSelectorButton } from './WeekSelectorButton';
 import { springCard, gestureTokens } from '../utils/motionTokens';
+import { detectSpecialDayTheme, formatRoomBadge, getSpecialDayVisual } from '../utils/specialDays';
 
 interface WeeklyMatrixViewProps {
   language: Language;
@@ -195,6 +196,18 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                     ? (isPast ? 'opacity-55' : 'opacity-100') 
                     : 'opacity-20 grayscale';
 
+                  const isExam = item.type === 'exam';
+                  const isFestival = item.type === 'festival';
+                  const isHoliday = item.type === 'holiday';
+                  const cellVisual = (isFestival || isHoliday)
+                    ? getSpecialDayVisual(item.eventTheme || detectSpecialDayTheme(`${item.subjectVi} ${item.note || ''}`))
+                    : null;
+                  const metaText = isExam
+                    ? [item.eventTime, item.room ? formatRoomBadge(item.room, language) : ''].filter(Boolean).join(' · ')
+                    : (isHoliday && item.teacher === 'Nghỉ toàn trường'
+                        ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
+                        : (item.teacher || ''));
+
                   return (
                     <td key={day.dayKey} className={`p-1.5 align-top ${isToday ? 'bg-[var(--peach)]/10' : ''}`}>
                       <motion.div 
@@ -202,9 +215,15 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                         className={`p-2.5 rounded-2xl transition-all relative border-[1.5px] ${
                           isCurrent 
                             ? 'bg-white border-[var(--accent)] shadow-puffy ring-2 ring-[var(--accent)]/20' 
-                            : isPast 
-                              ? 'bg-white/50 border-[#ebdccb]' 
-                              : 'bg-white border-[#ded0be] hover:border-[#cbbbaa] shadow-xs'
+                            : isExam
+                              ? isPast
+                                ? 'bg-[#fffbeb]/50 border-[#fcd34d]/60'
+                                : 'bg-[#fffbeb] border-[#f59e0b]/55 shadow-xs'
+                              : (isFestival || isHoliday) && cellVisual
+                                ? `bg-gradient-to-br ${cellVisual.containerClass} shadow-xs`
+                                : isPast 
+                                  ? 'bg-white/50 border-[#ebdccb]' 
+                                  : 'bg-white border-[#ded0be] hover:border-[#cbbbaa] shadow-xs'
                         } ${opacityClass}`}
                       >
                         {isCurrent && (
@@ -213,11 +232,23 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                             <span>{language === 'vi' ? 'Đang học' : 'Live'}</span>
                           </div>
                         )}
-                        <div className={`font-display font-bold text-xs leading-tight tracking-tight truncate ${isCurrent ? 'text-[var(--fg)] font-black' : isPast ? 'text-[var(--fg-faint)] line-through' : 'text-[var(--fg)]'}`}>
+                        {!isCurrent && isExam && (
+                          <div className="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider mb-1 bg-[#92400e] text-[#fffbeb] w-fit">
+                            {language === 'vi' ? 'Kiểm tra' : 'Exam'}
+                          </div>
+                        )}
+                        {!isCurrent && (isFestival || isHoliday) && cellVisual && (
+                          <div className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono font-black uppercase tracking-wider mb-1 border w-fit ${cellVisual.badgeClass}`}>
+                            {isHoliday
+                              ? (language === 'vi' ? 'Nghỉ lễ' : 'Holiday')
+                              : (language === 'vi' ? 'Lễ hội' : 'Festival')}
+                          </div>
+                        )}
+                        <div className={`font-display font-bold text-xs leading-tight tracking-tight truncate ${isCurrent ? 'text-[var(--fg)] font-black' : isPast ? 'text-[var(--fg-faint)] line-through' : isExam ? 'text-[#78350f]' : 'text-[var(--fg)]'}`}>
                           {subjectName}
                         </div>
-                        <div className={`text-[10px] font-semibold truncate mt-0.5 ${isCurrent ? 'text-[var(--fg-secondary)]' : 'text-[var(--fg-muted)]'}`}>
-                          {item.teacher || ''}
+                        <div className={`text-[10px] font-semibold truncate mt-0.5 ${isCurrent ? 'text-[var(--fg-secondary)]' : isExam ? 'text-[#92400e]' : 'text-[var(--fg-muted)]'}`}>
+                          {metaText}
                         </div>
                       </motion.div>
                     </td>

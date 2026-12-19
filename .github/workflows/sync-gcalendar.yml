@@ -1,0 +1,38 @@
+name: Sync TIS Schedule to Google Calendar
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Sync Google Calendar
+        env:
+          TIS_SHEET_ID: ${{ vars.TIS_SHEET_ID || '1H5U71l1QHVPwCBg9c3KPaADG_jjaaRmxfsCNIXpBQJ4' }}
+          TIS_TIMEZONE: Asia/Ho_Chi_Minh
+          TIS_SYNC_CLASSES: 11.1-tn,11.2-xh
+          GCAL_CALENDAR_ID_11_1: ${{ secrets.GCAL_CALENDAR_ID_11_1 }}
+          GCAL_CALENDAR_ID_11_2: ${{ secrets.GCAL_CALENDAR_ID_11_2 }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GCAL_WEBHOOK_URL: ${{ secrets.GCAL_WEBHOOK_URL }}
+          GCAL_WEBHOOK_SECRET: ${{ secrets.GCAL_WEBHOOK_SECRET }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ] && [ -n "$GCAL_CALENDAR_ID_11_1" ]; then
+            npm run sync:gcal
+          elif [ -n "$GCAL_WEBHOOK_URL" ]; then
+            npx tsx scripts/sync-gcalendar.ts --webhook-only
+          else
+            echo "Skipping: configure GOOGLE_SERVICE_ACCOUNT_JSON or GCAL_WEBHOOK_URL in repo Secrets."
+          fi

@@ -2,8 +2,9 @@ import React, { useMemo } from 'react';
 import { motion, Variants } from 'framer-motion';
 import { ScheduleItem, Language } from '../types/schedule';
 import { springTactile, springCard, springProgress } from '../utils/motionTokens';
-import { Coffee, User, MapPin } from './icons';
+import { Coffee, User, MapPin, FileEdit, PartyPopper, PineTree } from './icons';
 import { VietnamTimeInfo } from '../utils/vietnamTime';
+import { detectSpecialDayTheme, formatRoomBadge, getSpecialDayVisual } from '../utils/specialDays';
 
 interface TimelineCardProps {
   item: ScheduleItem;
@@ -32,13 +33,6 @@ const getPeriodBadgeStyle = (period: number | string, isCurrent: boolean) => {
   }
 };
 
-const formatRoomBadge = (r?: string) => {
-  if (!r) return '';
-  const clean = r.trim();
-  if (clean.toLowerCase().startsWith('phòng') || clean.toLowerCase().startsWith('p.')) return clean;
-  return `P.${clean}`;
-};
-
 export const TimelineCard: React.FC<TimelineCardProps> = ({
   item,
   language,
@@ -50,8 +44,22 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
   variants
 }) => {
   const isBreak = item.type === 'break';
+  const isExam = item.type === 'exam';
+  const isFestival = item.type === 'festival';
+  const isHoliday = item.type === 'holiday';
   const subjectName = language === 'vi' ? item.subjectVi : item.subjectEn;
   const className = language === 'vi' ? (item.classNameVi || '') : (item.classNameEn || '');
+  const specialVisual = (isFestival || isHoliday)
+    ? getSpecialDayVisual(item.eventTheme || detectSpecialDayTheme(`${item.subjectVi} ${item.note || ''}`))
+    : null;
+  const displayTeacher = isExam && item.teacher === 'Giám thị'
+    ? (language === 'vi' ? 'Giám thị' : 'Proctor')
+    : isFestival && item.teacher === 'Toàn Trường'
+      ? (language === 'vi' ? 'Toàn Trường' : 'All School')
+      : isHoliday && item.teacher === 'Nghỉ toàn trường'
+        ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
+        : (item.teacher || (language === 'vi' ? 'Chưa phân công' : 'TBA'));
+  const displayTime = item.eventTime || item.time;
 
   // Calculate real-time progress percentage elapsed for current period
   const progressPercent = useMemo(() => {
@@ -104,7 +112,9 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             </span>
           ) : (
             <span className="text-xs text-[var(--fg-muted)] font-medium">
-              {item.note ? `• ${item.note}` : '• 15p'}
+              {item.note === '15 phút giải lao'
+                ? (language === 'vi' ? '• 15 phút giải lao' : '• 15 min break')
+                : item.note ? `• ${item.note}` : (language === 'vi' ? '• 15p' : '• 15m')}
             </span>
           )}
         </div>
@@ -124,12 +134,20 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       transition={variants ? undefined : { ...springCard, delay: index * 0.04 }}
       whileHover={{ y: -2, transition: { duration: 0.18, ease: [0.34, 1.56, 0.64, 1] } }}
       whileTap={{ scale: 0.985, y: 1, transition: springTactile }}
-      className={`card-cozy-interactive bg-white border-[1.5px] rounded-2xl sm:rounded-3xl p-3 xs:p-3.5 sm:p-4.5 transition-all duration-200 relative overflow-hidden flex items-center justify-between gap-2.5 xs:gap-3.5 sm:gap-5 group cursor-pointer select-none ${
+      className={`card-cozy-interactive border-[1.5px] rounded-2xl sm:rounded-3xl p-3 xs:p-3.5 sm:p-4.5 transition-all duration-200 relative overflow-hidden flex items-center justify-between gap-2.5 xs:gap-3.5 sm:gap-5 group cursor-pointer select-none ${
         isCurrent
-          ? 'border-[var(--accent)] card-current-glow ring-2 ring-[var(--accent)]/20 shadow-md'
-          : isPast
-            ? 'border-[#ebdccb] opacity-65 hover:opacity-100 shadow-xs'
-            : 'border-[#ded0be] shadow-sm hover:shadow-md hover:border-[#cbbbaa]'
+          ? 'bg-white border-[var(--accent)] card-current-glow ring-2 ring-[var(--accent)]/20 shadow-md'
+          : isExam
+            ? isPast
+              ? 'bg-[#fffbeb]/50 border-[#fcd34d]/60 opacity-65 hover:opacity-100 shadow-xs'
+              : 'bg-gradient-to-br from-[#fffbeb] via-[#fef9e7] to-white border-[#f59e0b]/55 shadow-sm hover:shadow-md hover:border-[#d97706]/70'
+            : (isFestival || isHoliday) && specialVisual
+              ? isPast
+                ? `bg-gradient-to-br ${specialVisual.containerClass} opacity-65 hover:opacity-100 shadow-xs`
+                : `bg-gradient-to-br ${specialVisual.containerClass} shadow-sm hover:shadow-md`
+              : isPast
+                ? 'bg-white border-[#ebdccb] opacity-65 hover:opacity-100 shadow-xs'
+                : 'bg-white border-[#ded0be] shadow-sm hover:shadow-md hover:border-[#cbbbaa]'
       }`}
     >
       {/* Real-time Hairline Progress Bar for Active Period */}
@@ -147,9 +165,23 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       {/* Left: Adorable Squircle Pastel Period Badge */}
       <div className="flex items-center gap-2.5 xs:gap-3.5 sm:gap-4 min-w-0 flex-1 relative z-10">
         <div
-          className={`w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 rounded-xl xs:rounded-2xl sm:rounded-[18px] flex items-center justify-center font-display font-black text-xs xs:text-sm sm:text-base shrink-0 shadow-xs tabular-nums transition-transform group-hover:scale-105 ${getPeriodBadgeStyle(item.period, isCurrent)}`}
+          className={`w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 rounded-xl xs:rounded-2xl sm:rounded-[18px] flex items-center justify-center font-display font-black text-xs xs:text-sm sm:text-base shrink-0 shadow-xs tabular-nums transition-transform group-hover:scale-105 ${
+            isExam && !isCurrent
+              ? 'bg-[#fde68a] text-[#78350f] border border-[#fcd34d]'
+              : (isFestival || isHoliday) && !isCurrent && specialVisual
+                ? `border ${specialVisual.iconBoxClass}`
+                : getPeriodBadgeStyle(item.period, isCurrent)
+          }`}
         >
-          {typeof item.period === 'number' ? `T${item.period}` : 'T'}
+          {isExam ? (
+            <FileEdit className="w-4 h-4 xs:w-5 xs:h-5" />
+          ) : isFestival ? (
+            <PartyPopper className="w-4 h-4 xs:w-5 xs:h-5" />
+          ) : isHoliday ? (
+            <PineTree className="w-4 h-4 xs:w-5 xs:h-5" />
+          ) : (
+            typeof item.period === 'number' ? `T${item.period}` : 'T'
+          )}
         </div>
 
         {/* Center: Fredoka subject title, teacher badge with person icon, note */}
@@ -164,11 +196,31 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                   ? 'text-[var(--fg)]'
                   : isPast
                     ? 'text-[var(--fg-muted)] line-through decoration-[var(--fg-faint)]'
-                    : 'text-[var(--fg)]'
+                    : isExam
+                      ? 'text-[#78350f]'
+                      : 'text-[var(--fg)]'
               }`}
             >
               {subjectName}
             </h4>
+
+            {isExam && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider bg-[#92400e] text-[#fffbeb] shadow-xs shrink-0">
+                {language === 'vi' ? 'Kiểm tra' : 'Exam'}
+              </span>
+            )}
+
+            {isFestival && specialVisual && (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border shrink-0 ${specialVisual.badgeClass}`}>
+                {language === 'vi' ? 'Lễ hội' : 'Festival'}
+              </span>
+            )}
+
+            {isHoliday && specialVisual && (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider border shrink-0 ${specialVisual.badgeClass}`}>
+                {language === 'vi' ? 'Nghỉ lễ' : 'Holiday'}
+              </span>
+            )}
 
             {isCurrent && (
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa] shadow-xs tabular-nums shrink-0">
@@ -193,10 +245,15 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-semibold text-[var(--fg-secondary)] shrink-0">
               <User className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
               <span className="truncate max-w-[140px] sm:max-w-[200px]">
-                {item.teacher || (language === 'vi' ? 'Chưa phân công' : 'TBA')}
+                {displayTeacher}
               </span>
             </div>
-            {item.note && (
+            {isExam && typeof item.period === 'number' && (
+              <span className="text-[11px] sm:text-xs font-mono text-[#92400e]/85 font-semibold shrink-0">
+                • T{item.period}
+              </span>
+            )}
+            {item.note && !isExam && (
               <span className="text-[11px] sm:text-xs text-[var(--fg-muted)] font-medium truncate max-w-[160px] sm:max-w-[240px]">
                 • {item.note}
               </span>
@@ -205,7 +262,7 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         </div>
       </div>
 
-      {/* Right: Clean pill time badge (07:40 - 08:25) and room sticker (P.504) */}
+      {/* Right: Clean pill time badge (exact event/exam window when set) and room sticker */}
       <div className="text-right shrink-0 flex flex-col items-end gap-1 sm:gap-1.5 relative z-10">
         <div
           className={`px-2 xs:px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] xs:text-xs sm:text-sm font-mono font-bold tabular-nums border whitespace-nowrap transition-all ${
@@ -213,15 +270,21 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
               : isPast
                 ? 'bg-[var(--bg-subtle)] text-[var(--fg-faint)] border-[var(--border)] line-through'
-                : 'bg-[var(--bg-subtle)] text-[var(--fg)] border-[var(--border)] shadow-xs'
+                : isExam
+                  ? 'bg-[#fef3c7] text-[#78350f] border-[#fcd34d] shadow-xs'
+                  : 'bg-[var(--bg-subtle)] text-[var(--fg)] border-[var(--border)] shadow-xs'
           }`}
         >
-          {item.time}
+          {displayTime}
         </div>
-        {item.room && (
-          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] xs:text-[11px] font-mono font-bold bg-[#fff8f0] text-[var(--accent)] border border-[var(--border)] shadow-xs whitespace-nowrap">
-            <MapPin className="w-2.5 h-2.5 xs:w-3 xs:h-3 text-[var(--accent)] shrink-0" />
-            <span className="truncate max-w-[90px] xs:max-w-[110px]">{formatRoomBadge(item.room)}</span>
+        {item.room && !isHoliday && (
+          <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] xs:text-[11px] font-mono font-bold border shadow-xs whitespace-nowrap ${
+            isExam
+              ? 'bg-[#fffbeb] text-[#92400e] border-[#fcd34d]'
+              : 'bg-[#fff8f0] text-[var(--accent)] border-[var(--border)]'
+          }`}>
+            <MapPin className={`w-2.5 h-2.5 xs:w-3 xs:h-3 shrink-0 ${isExam ? 'text-[#b45309]' : 'text-[var(--accent)]'}`} />
+            <span className="truncate max-w-[110px] xs:max-w-[130px]">{formatRoomBadge(item.room, language)}</span>
           </div>
         )}
       </div>

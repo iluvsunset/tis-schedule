@@ -55,6 +55,7 @@ interface ExistingEvent {
   colorId?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
+  extendedProperties?: { private?: Record<string, string> };
 }
 
 interface SyncTarget {
@@ -140,11 +141,14 @@ function formatDateTimeSlotKey(ts: string | undefined, timeZone: string): string
 const MANAGED_TAG_RE = /^((?:Tiết \d+(?:-\d+)? \((?:Sáng|Chiều)\))|(?:Cả ngày \((?:Nghỉ lễ|Lễ hội)\)))/m;
 
 function isManagedSyncEvent(ev: ExistingEvent): boolean {
+  if (ev.extendedProperties?.private?.tis_managed === '1') return true;
   const desc = ev.description || '';
   return MANAGED_TAG_RE.test(desc) || desc.includes('[TIS-SYNC:');
 }
 
 function extractLegacySyncKey(ev: ExistingEvent): string | null {
+  const privKey = ev.extendedProperties?.private?.tis_key;
+  if (privKey) return privKey;
   const desc = ev.description || '';
   const start = desc.indexOf('[TIS-SYNC:');
   if (start === -1) return null;
@@ -156,6 +160,40 @@ function extractPeriodTagFromDesc(desc?: string): string | null {
   if (!desc) return null;
   const m = desc.match(MANAGED_TAG_RE);
   return m ? m[1] : null;
+}
+
+function parsePeriodRange(tag?: string | null): { session: string; start: number; end: number } | null {
+  if (!tag) return null;
+  if (tag.startsWith('Cả ngày')) return { session: 'ALL', start: 1, end: 99 };
+  const m = tag.match(/^Tiết (\d+)(?:-(\d+))? \((Sáng|Chiều)\)$/);
+  if (!m) return null;
+  return {
+    session: m[3] === 'Sáng' ? 'M' : 'A',
+    start: parseInt(m[1], 10),
+    end: parseInt(m[2] || m[1], 10),
+  };
+}
+
+function normalizeSubjectStem(summary?: string): string {
+  return (summary || '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rangesOverlap(aStart: number | null, aEnd: number | null, bStart: number | null, bEnd: number | null): boolean {
+  if (aStart === null || aEnd === null || bStart === null || bEnd === null) return false;
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function periodRangesOverlap(tagA?: string | null, tagB?: string | null): boolean {
+  const a = parsePeriodRange(tagA);
+  const b = parsePeriodRange(tagB);
+  if (!a || !b) return false;
+  if (a.session === 'ALL' || b.session === 'ALL') return true;
+  if (a.session !== b.session) return false;
+  return a.start <= b.end && b.start <= a.end;
 }
 
 function parseEventTimeBounds(eventTime?: string): { start: string; end: string } | null {
@@ -228,10 +266,11 @@ function buildDesiredEvents(
     item: ScheduleItem,
     locationOverride?: string
   ) => {
-    const syncKey = `${classId}|${isoDate}|${sessionKey}|${item.period}`;
+    const syncKey = `${classId}|${isoDate}|${periodTag}`;
     const slotKey = `${isoDate}|${startTime}`;
     const summary = item.subjectVi;
-    const location = locationOverride ?? (item.type === 'holiday' ? 'TIS' : formatLocation(item.room || schedule.room));
+    const isDefaultRoom = !item.room || item.room.trim().toLowerCase() === (schedule.room || '').trim().toLowerCase();
+    const location = locationOverride ?? (item.type === 'holiday' || (item.type === 'festival' && isDefaultRoom) ? 'TIS' : formatLocation(item.room || schedule.room));
     const start = `${isoDate}T${startTime}:00+07:00`;
     const end = `${isoDate}T${endTime}:00+07:00`;
     const colorId = SUBJECT_COLOR_MAP[item.type] || '1';
@@ -556,6 +595,9 @@ function createServiceAccountBackend(accessToken: string, timeZone: string) {
           colorId: event.colorId,
           start: { dateTime: event.start, timeZone },
           end: { dateTime: event.end, timeZone },
+          extendedProperties: {
+            private: { tis_managed: '1', tis_key: event.syncKey },
+          },
         }),
       });
     },
@@ -570,6 +612,9 @@ function createServiceAccountBackend(accessToken: string, timeZone: string) {
           colorId: event.colorId,
           start: { dateTime: event.start, timeZone },
           end: { dateTime: event.end, timeZone },
+          extendedProperties: {
+            private: { tis_managed: '1', tis_key: event.syncKey },
+          },
         }),
       });
     },
@@ -643,7 +688,7 @@ async function syncTarget(
   const matchedExistingIds = new Set<string>();
   const matchedDesiredByIdx = new Map<number, ExistingEvent>();
 
-  // Pass 1: Match by legacy [TIS-SYNC:...] tag (if upgrading previously created events)
+  // Pass 0: Match by stable private tag / legacy [TIS-SYNC:...] key
   for (let i = 0; i < desiredEvents.length; i++) {
     const d = desiredEvents[i];
     const match = managedExisting.find(
@@ -655,22 +700,56 @@ async function syncTarget(
     }
   }
 
-  // Pass 2: Match by exact slotKey (YYYY-MM-DD|HH:MM in Asia/Ho_Chi_Minh)
+  // Pass 1: Exact identity match (date + periodTag + summary + start + end) to preserve existing IDs when duplicates exist
   for (let i = 0; i < desiredEvents.length; i++) {
     if (matchedDesiredByIdx.has(i)) continue;
     const d = desiredEvents[i];
-    const match = managedExisting.find(
-      (ev) =>
-        !matchedExistingIds.has(ev.id) &&
-        formatDateTimeSlotKey(ev.start?.dateTime, timeZone) === d.slotKey
-    );
+    const dStart = normalizeIsoTimestamp(d.start);
+    const dEnd = normalizeIsoTimestamp(d.end);
+    const match = managedExisting.find((ev) => {
+      if (matchedExistingIds.has(ev.id)) return false;
+      const evSlot = formatDateTimeSlotKey(ev.start?.dateTime, timeZone);
+      return (
+        evSlot === d.slotKey &&
+        extractPeriodTagFromDesc(ev.description) === d.periodTag &&
+        normalizeText(ev.summary) === normalizeText(d.summary) &&
+        normalizeIsoTimestamp(ev.start?.dateTime) === dStart &&
+        normalizeIsoTimestamp(ev.end?.dateTime) === dEnd
+      );
+    });
     if (match) {
       matchedExistingIds.add(match.id);
       matchedDesiredByIdx.set(i, match);
     }
   }
 
-  // Pass 3: Fallback match by (isoDate + Tiết N (Sáng/Chiều)) when a period's start time shifted
+  // Pass 2: Same start slotKey preferring matching periodTag or summary/stem
+  for (let i = 0; i < desiredEvents.length; i++) {
+    if (matchedDesiredByIdx.has(i)) continue;
+    const d = desiredEvents[i];
+    const dStem = normalizeSubjectStem(d.summary);
+    let best: ExistingEvent | undefined;
+    let bestScore = -1;
+    for (const ev of managedExisting) {
+      if (matchedExistingIds.has(ev.id)) continue;
+      if (formatDateTimeSlotKey(ev.start?.dateTime, timeZone) !== d.slotKey) continue;
+      let score = 1;
+      if (extractPeriodTagFromDesc(ev.description) === d.periodTag) score += 20;
+      if (normalizeText(ev.summary) === normalizeText(d.summary)) score += 15;
+      else if (dStem && normalizeSubjectStem(ev.summary) === dStem) score += 8;
+      if (normalizeIsoTimestamp(ev.end?.dateTime) === normalizeIsoTimestamp(d.end)) score += 5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = ev;
+      }
+    }
+    if (best) {
+      matchedExistingIds.add(best.id);
+      matchedDesiredByIdx.set(i, best);
+    }
+  }
+
+  // Pass 3: Same isoDate + exact periodTag (when start time shifted)
   for (let i = 0; i < desiredEvents.length; i++) {
     if (matchedDesiredByIdx.has(i)) continue;
     const d = desiredEvents[i];
@@ -682,6 +761,41 @@ async function syncTarget(
     if (match) {
       matchedExistingIds.add(match.id);
       matchedDesiredByIdx.set(i, match);
+    }
+  }
+
+  // Pass 4: Same isoDate + overlapping time or overlapping period range (when both start time and span changed)
+  for (let i = 0; i < desiredEvents.length; i++) {
+    if (matchedDesiredByIdx.has(i)) continue;
+    const d = desiredEvents[i];
+    const dStart = normalizeIsoTimestamp(d.start);
+    const dEnd = normalizeIsoTimestamp(d.end);
+    const dStem = normalizeSubjectStem(d.summary);
+    let best: ExistingEvent | undefined;
+    let bestScore = -1;
+    for (const ev of managedExisting) {
+      if (matchedExistingIds.has(ev.id)) continue;
+      const evDate = formatDateTimeSlotKey(ev.start?.dateTime, timeZone)?.split('|')[0];
+      if (evDate !== d.isoDate) continue;
+      const evStart = normalizeIsoTimestamp(ev.start?.dateTime);
+      const evEnd = normalizeIsoTimestamp(ev.end?.dateTime);
+      const evTag = extractPeriodTagFromDesc(ev.description);
+      const timeHits = rangesOverlap(evStart, evEnd, dStart, dEnd);
+      const periodHits = periodRangesOverlap(evTag, d.periodTag);
+      if (!timeHits && !periodHits) continue;
+      let score = 0;
+      if (normalizeText(ev.summary) === normalizeText(d.summary)) score += 100;
+      else if (dStem && normalizeSubjectStem(ev.summary) === dStem) score += 50;
+      if (periodHits) score += 30;
+      if (timeHits) score += 20;
+      if (score > bestScore) {
+        bestScore = score;
+        best = ev;
+      }
+    }
+    if (best) {
+      matchedExistingIds.add(best.id);
+      matchedDesiredByIdx.set(i, best);
     }
   }
 

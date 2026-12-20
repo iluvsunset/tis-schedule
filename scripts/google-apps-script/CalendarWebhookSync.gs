@@ -15,7 +15,7 @@
 var TZ = 'Asia/Ho_Chi_Minh';
 var PROP_LAST_HASH = 'LAST_SYNC_HASH';
 var PROP_LAST_SYNC_AT = 'LAST_SYNC_AT';
-var PARSER_VERSION = 'v3';
+var PARSER_VERSION = 'v4';
 var MANAGED_TAG_RE_ = /^((?:Tiết \d+(?:-\d+)? \((?:Sáng|Chiều)\))|(?:Cả ngày \((?:Nghỉ lễ|Lễ hội)\)))/m;
 
 function getConfig_() {
@@ -200,13 +200,51 @@ function resolveCalendarId_(cfg, classId) {
 }
 
 function isManagedEvent_(ev) {
+  try {
+    if (ev.getTag && ev.getTag('tis_managed') === '1') return true;
+  } catch (e) {}
   var desc = ev.getDescription() || '';
   return MANAGED_TAG_RE_.test(desc) || desc.indexOf('[TIS-SYNC:') !== -1;
+}
+
+function extractSyncKey_(ev) {
+  try {
+    if (ev.getTag) {
+      var tk = ev.getTag('tis_key');
+      if (tk) return tk;
+    }
+  } catch (e) {}
+  var desc = ev.getDescription() || '';
+  var idx = desc.indexOf('[TIS-SYNC:');
+  if (idx === -1) return null;
+  var end = desc.indexOf(']', idx + 10);
+  return end === -1 ? null : desc.substring(idx + 10, end).trim();
 }
 
 function extractPeriodTag_(desc) {
   var m = String(desc || '').match(MANAGED_TAG_RE_);
   return m ? m[1] : null;
+}
+
+function parsePeriodRange_(tag) {
+  if (!tag) return null;
+  if (tag.indexOf('Cả ngày') === 0) return { session: 'ALL', start: 1, end: 99 };
+  var m = String(tag).match(/^Tiết (\d+)(?:-(\d+))? \((Sáng|Chiều)\)$/);
+  if (!m) return null;
+  return { session: m[3] === 'Sáng' ? 'M' : 'A', start: parseInt(m[1], 10), end: parseInt(m[2] || m[1], 10) };
+}
+
+function periodRangesOverlap_(tagA, tagB) {
+  var a = parsePeriodRange_(tagA);
+  var b = parsePeriodRange_(tagB);
+  if (!a || !b) return false;
+  if (a.session === 'ALL' || b.session === 'ALL') return true;
+  if (a.session !== b.session) return false;
+  return a.start <= b.end && b.start <= a.end;
+}
+
+function normalizeSubjectStem_(summary) {
+  return String(summary || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function formatSlotKey_(dateObj) {
@@ -232,21 +270,70 @@ function applyDesiredEvents_(calendarId, classId, desiredEvents, windowStart, wi
   var matchedIds = {};
   var matchedByIdx = {};
 
-  // Pass 1: Match by exact start slot (YYYY-MM-DD|HH:mm)
-  for (var j = 0; j < desiredEvents.length; j++) {
-    var d = desiredEvents[j];
-    for (var m = 0; m < managed.length; m++) {
-      var ev = managed[m];
-      if (matchedIds[ev.getId()]) continue;
-      if (formatSlotKey_(ev.getStartTime()) === d.slotKey) {
-        matchedIds[ev.getId()] = true;
-        matchedByIdx[j] = ev;
+  // Pass 0: Match by stable private tag / legacy [TIS-SYNC:...] key
+  for (var j0 = 0; j0 < desiredEvents.length; j0++) {
+    var d0 = desiredEvents[j0];
+    var desiredKey0 = d0.syncKey || (classId + '|' + d0.isoDate + '|' + d0.periodTag);
+    for (var m0 = 0; m0 < managed.length; m0++) {
+      var ev0 = managed[m0];
+      if (matchedIds[ev0.getId()]) continue;
+      if (extractSyncKey_(ev0) === desiredKey0) {
+        matchedIds[ev0.getId()] = true;
+        matchedByIdx[j0] = ev0;
         break;
       }
     }
   }
 
-  // Pass 2: Fallback match by date + period tag when a period shifts start time
+  // Pass 1: Exact identity match (preserves existing event IDs when stale duplicates coexist)
+  for (var j1 = 0; j1 < desiredEvents.length; j1++) {
+    if (matchedByIdx[j1]) continue;
+    var d1 = desiredEvents[j1];
+    var d1Start = new Date(d1.start).getTime();
+    var d1End = new Date(d1.end).getTime();
+    for (var m1 = 0; m1 < managed.length; m1++) {
+      var ev1 = managed[m1];
+      if (matchedIds[ev1.getId()]) continue;
+      if (
+        formatSlotKey_(ev1.getStartTime()) === d1.slotKey &&
+        extractPeriodTag_(ev1.getDescription()) === d1.periodTag &&
+        norm_(ev1.getTitle()) === norm_(d1.summary) &&
+        ev1.getStartTime().getTime() === d1Start &&
+        ev1.getEndTime().getTime() === d1End
+      ) {
+        matchedIds[ev1.getId()] = true;
+        matchedByIdx[j1] = ev1;
+        break;
+      }
+    }
+  }
+
+  // Pass 2: Same start slotKey preferring matching periodTag / summary / subject stem
+  for (var j = 0; j < desiredEvents.length; j++) {
+    if (matchedByIdx[j]) continue;
+    var d = desiredEvents[j];
+    var dStem = normalizeSubjectStem_(d.summary);
+    var dEndMs = new Date(d.end).getTime();
+    var best = null;
+    var bestScore = -1;
+    for (var m = 0; m < managed.length; m++) {
+      var ev = managed[m];
+      if (matchedIds[ev.getId()]) continue;
+      if (formatSlotKey_(ev.getStartTime()) !== d.slotKey) continue;
+      var score = 1;
+      if (extractPeriodTag_(ev.getDescription()) === d.periodTag) score += 20;
+      if (norm_(ev.getTitle()) === norm_(d.summary)) score += 15;
+      else if (dStem && normalizeSubjectStem_(ev.getTitle()) === dStem) score += 8;
+      if (ev.getEndTime().getTime() === dEndMs) score += 5;
+      if (score > bestScore) { bestScore = score; best = ev; }
+    }
+    if (best) {
+      matchedIds[best.getId()] = true;
+      matchedByIdx[j] = best;
+    }
+  }
+
+  // Pass 3: Fallback match by date + exact period tag when a period shifts start time
   for (var j2 = 0; j2 < desiredEvents.length; j2++) {
     if (matchedByIdx[j2]) continue;
     var d2 = desiredEvents[j2];
@@ -261,6 +348,38 @@ function applyDesiredEvents_(calendarId, classId, desiredEvents, windowStart, wi
     }
   }
 
+  // Pass 4: Fallback match by same date + overlapping time or period span (when both start time and span changed)
+  for (var j3 = 0; j3 < desiredEvents.length; j3++) {
+    if (matchedByIdx[j3]) continue;
+    var d3 = desiredEvents[j3];
+    var d3Start = new Date(d3.start).getTime();
+    var d3End = new Date(d3.end).getTime();
+    var d3Stem = normalizeSubjectStem_(d3.summary);
+    var best3 = null;
+    var bestScore3 = -1;
+    for (var m3 = 0; m3 < managed.length; m3++) {
+      var ev3 = managed[m3];
+      if (matchedIds[ev3.getId()]) continue;
+      if (formatIsoDate_(ev3.getStartTime()) !== d3.isoDate) continue;
+      var ev3Start = ev3.getStartTime().getTime();
+      var ev3End = ev3.getEndTime().getTime();
+      var ev3Tag = extractPeriodTag_(ev3.getDescription());
+      var timeHits = ev3Start < d3End && d3Start < ev3End;
+      var periodHits = periodRangesOverlap_(ev3Tag, d3.periodTag);
+      if (!timeHits && !periodHits) continue;
+      var score3 = 0;
+      if (norm_(ev3.getTitle()) === norm_(d3.summary)) score3 += 100;
+      else if (d3Stem && normalizeSubjectStem_(ev3.getTitle()) === d3Stem) score3 += 50;
+      if (periodHits) score3 += 30;
+      if (timeHits) score3 += 20;
+      if (score3 > bestScore3) { bestScore3 = score3; best3 = ev3; }
+    }
+    if (best3) {
+      matchedIds[best3.getId()] = true;
+      matchedByIdx[j3] = best3;
+    }
+  }
+
   var created = 0;
   var updated = 0;
   var deleted = 0;
@@ -268,6 +387,7 @@ function applyDesiredEvents_(calendarId, classId, desiredEvents, windowStart, wi
 
   for (var idx = 0; idx < desiredEvents.length; idx++) {
     var item = desiredEvents[idx];
+    var syncKey = item.syncKey || (classId + '|' + item.isoDate + '|' + item.periodTag);
     var startDt = new Date(item.start);
     var endDt = new Date(item.end);
     var existing = matchedByIdx[idx];
@@ -278,6 +398,12 @@ function applyDesiredEvents_(calendarId, classId, desiredEvents, windowStart, wi
         description: item.description,
       });
       if (item.colorId) newEv.setColor(String(item.colorId));
+      try {
+        if (newEv.setTag) {
+          newEv.setTag('tis_managed', '1');
+          newEv.setTag('tis_key', syncKey);
+        }
+      } catch (e) {}
       created++;
     } else if (needsEventUpdate_(existing, item, startDt, endDt)) {
       existing.setTitle(item.summary);
@@ -285,6 +411,12 @@ function applyDesiredEvents_(calendarId, classId, desiredEvents, windowStart, wi
       existing.setLocation(item.location);
       existing.setDescription(item.description);
       if (item.colorId) existing.setColor(String(item.colorId));
+      try {
+        if (existing.setTag) {
+          existing.setTag('tis_managed', '1');
+          existing.setTag('tis_key', syncKey);
+        }
+      } catch (e) {}
       updated++;
     } else {
       unchanged++;
@@ -517,7 +649,8 @@ function parseSheetRows_(rows, classId, weekName) {
     }
 
     var pushOut = function (periodTag, sTime, eTime, item, locOverride) {
-      var loc = locOverride || (item.type === 'holiday' ? 'TIS' : formatVenue_(item.room || rawRoom));
+      var isDefaultRoom = !item.room || String(item.room).trim().toLowerCase() === String(rawRoom || '').trim().toLowerCase();
+      var loc = locOverride || (item.type === 'holiday' || (item.type === 'festival' && isDefaultRoom) ? 'TIS' : formatVenue_(item.room || rawRoom));
       var descLines = [
         item.subjectEn + ' (' + classLabel + ')',
         periodTag + ' · ' + sTime + ' - ' + eTime,
@@ -526,6 +659,7 @@ function parseSheetRows_(rows, classId, weekName) {
         cleanWeekName,
       ].filter(Boolean);
       events.push({
+        syncKey: classId + '|' + ds.isoDate + '|' + periodTag,
         slotKey: ds.isoDate + '|' + sTime,
         periodTag: periodTag,
         isoDate: ds.isoDate,

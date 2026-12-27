@@ -142,6 +142,45 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const morningSessionSpecial = !searchQuery.trim() ? getSessionSpecial(morningItems) : null;
   const afternoonSessionSpecial = !searchQuery.trim() ? getSessionSpecial(afternoonItems) : null;
 
+  // Collapse consecutive identical multi-period spanning events/exams/festivals into one card
+  const collapseSpanningItems = (items: ScheduleItem[]): ScheduleItem[] => {
+    const out: ScheduleItem[] = [];
+    let i = 0;
+    while (i < items.length) {
+      const first = items[i];
+      const isCollapsible = first.type === 'exam' || first.type === 'festival' || first.type === 'holiday' || first.type === 'event';
+      if (isCollapsible && i + 1 < items.length) {
+        let j = i;
+        while (
+          j + 1 < items.length &&
+          items[j + 1].type === first.type &&
+          items[j + 1].subjectVi === first.subjectVi &&
+          (items[j + 1].room || '') === (first.room || '') &&
+          (items[j + 1].eventTime || '') === (first.eventTime || '')
+        ) {
+          j++;
+        }
+        if (j > i) {
+          const last = items[j];
+          out.push({
+            ...first,
+            endTime: last.endTime,
+            time: `${first.startTime} - ${last.endTime}`,
+            period: `${first.period}-${last.period}` as unknown as number
+          });
+          i = j + 1;
+          continue;
+        }
+      }
+      out.push(first);
+      i++;
+    }
+    return out;
+  };
+
+  const displayMorningItems = React.useMemo(() => collapseSpanningItems(morningItems), [morningItems]);
+  const displayAfternoonItems = React.useMemo(() => collapseSpanningItems(afternoonItems), [afternoonItems]);
+
   const regularLessonCount = allNonBreakItems.filter(i => i.type !== 'exam' && i.type !== 'holiday' && i.type !== 'festival').length;
 
   const primarySpecialItem = isAllDayHoliday || isAllDayFestival ? allNonBreakItems[0] : null;
@@ -442,7 +481,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                 animate="visible"
                 className="space-y-3"
               >
-                {morningItems.map((item, idx) => {
+                {displayMorningItems.map((item, idx) => {
                   const status = getPeriodStatus(item);
                   return (
                     <TimelineCard
@@ -548,7 +587,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   animate="visible"
                   className="space-y-3"
                 >
-                  {afternoonItems.map((item, idx) => {
+                  {displayAfternoonItems.map((item, idx) => {
                     const status = getPeriodStatus(item);
                     return (
                       <TimelineCard

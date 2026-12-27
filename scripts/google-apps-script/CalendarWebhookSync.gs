@@ -15,7 +15,7 @@
 var TZ = 'Asia/Ho_Chi_Minh';
 var PROP_LAST_HASH = 'LAST_SYNC_HASH';
 var PROP_LAST_SYNC_AT = 'LAST_SYNC_AT';
-var PARSER_VERSION = 'v4';
+var PARSER_VERSION = 'v5';
 var MANAGED_TAG_RE_ = /^((?:Tiết \d+(?:-\d+)? \((?:Sáng|Chiều)\))|(?:Cả ngày \((?:Nghỉ lễ|Lễ hội)\)))/m;
 
 function getConfig_() {
@@ -566,10 +566,13 @@ function parseSheetRows_(rows, classId, weekName) {
         else if (/^[1-5]$/.test(rawCell)) periodNum = parseInt(rawCell, 10);
       }
       if (!timeMatch) continue;
+      var sT = padTime_(timeMatch[1]);
+      var eT = padTime_(timeMatch[2]);
+      if (toMinutes_(eT) <= toMinutes_(sT) && !rData.slice(firstClassCol).some(function (c) { return !!String(c || '').trim(); })) continue;
       parsedRows.push({
         session: scanSession,
-        startTime: padTime_(timeMatch[1]),
-        endTime: padTime_(timeMatch[2]),
+        startTime: sT,
+        endTime: eT,
         periodNum: periodNum,
         row: rData,
       });
@@ -650,7 +653,9 @@ function parseSheetRows_(rows, classId, weekName) {
 
     var pushOut = function (periodTag, sTime, eTime, item, locOverride) {
       var isDefaultRoom = !item.room || String(item.room).trim().toLowerCase() === String(rawRoom || '').trim().toLowerCase();
-      var loc = locOverride || (item.type === 'holiday' || (item.type === 'festival' && isDefaultRoom) ? 'TIS' : formatVenue_(item.room || rawRoom));
+      var isCampusWide = item.type === 'holiday' ||
+        ((item.type === 'festival' || item.type === 'event') && isDefaultRoom && (item.teacher === 'Toàn Trường' || isWholeSchoolOrMergedEvent_(item.subjectVi)));
+      var loc = locOverride || (isCampusWide ? 'TIS' : formatVenue_(item.room || rawRoom));
       var descLines = [
         item.subjectEn + ' (' + classLabel + ')',
         periodTag + ' · ' + sTime + ' - ' + eTime,
@@ -695,7 +700,7 @@ function parseSheetRows_(rows, classId, weekName) {
       var idx = 0;
       while (idx < sItems.length) {
         var first = sItems[idx];
-        if (first.type === 'exam' || first.type === 'festival' || first.type === 'holiday') {
+        if (first.type === 'exam' || first.type === 'festival' || first.type === 'holiday' || first.type === 'event') {
           var endIdx = idx;
           while (
             endIdx + 1 < sItems.length &&
@@ -795,9 +800,15 @@ function formatVenue_(room) {
   var clean = String(room || '').trim();
   if (!clean) return 'TIS';
   if (/^(phòng|room|p\.)/i.test(clean)) return clean;
-  if (/^r\s*\d+[a-z]?$/i.test(clean)) return 'Phòng ' + clean.replace(/^r\s*/i, '');
+  if (/^r\.?\s*\d+[a-z]?$/i.test(clean)) return 'Phòng ' + clean.replace(/^r\.?\s*/i, '');
   if (/^\d+[a-z]?$/i.test(clean)) return 'Phòng ' + clean;
   return clean;
+}
+
+function isRoomCode_(text) {
+  var clean = String(text || '').trim();
+  if (!clean) return false;
+  return /^(?:(?:r|p)\.?\s*\d+[a-z]?|phòng\s*\d+[a-z]?|room\s*\d+[a-z]?|thư viện|hội trường|sân trường|sân|tầng\s*\d+|library|auditorium|hall|lab|science lab|gym|stage|\d{3,4}[a-z]?)$/i.test(clean);
 }
 
 function toMinutes_(hhmm) {
@@ -838,15 +849,27 @@ function mergeRegularItem_(first, last) {
 
 function parseEventTimeBounds_(text) {
   if (!text) return null;
-  var m = String(text).replace(/[\u2010-\u2015\u2212]/g, '-').match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
-  return m ? { start: padTime_(m[1]), end: padTime_(m[2]) } : null;
+  var normText = String(text).replace(/[\u2010-\u2015\u2212]/g, '-');
+  var rx = /(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g;
+  var m;
+  var minS = Infinity, maxE = -1, sStr = '', eStr = '';
+  while ((m = rx.exec(normText)) !== null) {
+    var s = padTime_(m[1]);
+    var e = padTime_(m[2]);
+    var sm = toMinutes_(s), em = toMinutes_(e);
+    if (em <= sm) continue;
+    if (sm < minS) { minS = sm; sStr = s; }
+    if (em > maxE) { maxE = em; eStr = e; }
+  }
+  return sStr && eStr ? { start: sStr, end: eStr } : null;
 }
 
 var PRESERVE_UPPER_ = {
   'TIS': 1, 'LMS': 1, 'HKI': 1, 'HKII': 1, 'HK1': 1, 'HK2': 1, 'GKI': 1, 'GKII': 1, 'GK1': 1, 'GK2': 1,
-  'GK': 1, 'CK': 1, 'I': 1, 'II': 1, 'III': 1, 'IV': 1, 'V': 1, 'STEM': 1, 'STEAM': 1, 'PE': 1,
-  'ICT': 1, 'CS': 1, 'TN': 1, 'XH': 1, 'GDKTPL': 1, 'GDTC': 1, 'GDQP': 1, 'GDCD': 1, 'GDĐP': 1,
+  'GK': 1, 'CK': 1, 'SEM': 1, 'I': 1, 'II': 1, 'III': 1, 'IV': 1, 'V': 1, 'STEM': 1, 'STEAM': 1, 'PE': 1,
+  'IT': 1, 'ICT': 1, 'CS': 1, 'TN': 1, 'XH': 1, 'GDKTPL': 1, 'GDTC': 1, 'GDQP': 1, 'GDCD': 1, 'GDĐP': 1,
   'KHTN': 1, 'HĐTN': 1, 'AI': 1, 'UN': 1, 'QĐND': 1, 'AL': 1,
+  'PCCC': 1, 'MUN': 1, 'IELTS': 1, 'SAT': 1, 'AP': 1, 'IB': 1, 'VEX': 1, 'BBQ': 1, 'DJ': 1, 'MC': 1, 'VIP': 1, 'PTC': 1,
 };
 
 function toTitleVi_(raw) {
@@ -865,31 +888,56 @@ function stripAccents_(input) {
 
 function isHolidayCell_(raw) {
   var norm = stripAccents_(raw);
-  return /(?:^|\s)(?:nghi le|nghi tet|nghi ngay|nghi he|nghi dong|nghi xuan|nghi thu|nghi giua ky|nghi cuoi ky|nghi bu|nghi hoc|nghi chuyen mon|nghi giao vien|nghi bao|ngay nghi|mung\s*[1-9]\s*tet|school holiday|public holiday|national holiday|day off|no school|holiday|mid[-\s]?term break|mid[-\s]?semester break|half[-\s]?term|winter break|summer break|spring break|autumn break|fall break|semester break|pd day|in[-\s]?service)(?:\b|$)/.test(norm) ||
+  return /(?:^|\s)(?:nghi le|nghi tet|nghi ngay|nghi he|nghi dong|nghi xuan|nghi thu|nghi giua ky|nghi cuoi ky|nghi bu|nghi hoc|nghi chuyen mon|nghi giao vien|nghi bao|ngay nghi|m[uo]ng\s*[1-9]\s*tet|(?:2[3-9]|30)\s*tet\b|tet nguyen dan|tet am lich|tet am\b|tet ta\b|tet co truyen|lunar new year|tet holiday|tet break|school holiday|public holiday|national holiday|day off|no school|holiday|mid[-\s]?term break|mid[-\s]?semester break|half[-\s]?term|winter break|summer break|spring break|autumn break|fall break|semester break|pd day|in[-\s]?service)(?:\b|$)/.test(norm) ||
     /^(?:nghi\s+(?:van hoa|quoc khanh|gio to|giai phong|lao dong|giang sinh|noel|christmas|phuc sinh|ta on|nha giao))(?:\b|$)/.test(norm);
 }
 
 function isExamCell_(raw) {
-  var first = String(raw || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
-  var norm = stripAccents_(first);
-  return /^(?:kiem\s*tra|kt\s+(?:hk|gk|ck|\d|15|45|mon)|bai\s*thi|bai\s*kiem\s*tra|thi\s+(?:hk|gk|ck|cuoi|giua|thu|hoc\s*ky|tot\s*nghiep)|exam\b|midterm\b|final\s*exam|semester\s*exam|test\b|quiz\b|danh\s*gia\s*(?:giua|cuoi|dinh\s*ky))/.test(norm) ||
-    /\b(?:kiem tra hki|kiem tra hkii|kiem tra gk|kiem tra ck|thi hki|thi hkii|midterm exam|final exam)\b/.test(norm);
+  var lines = String(raw || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+  if (lines.length === 0) return false;
+  var firstNorm = stripAccents_(lines[0]);
+  var fullNorm = stripAccents_(lines.join(' '));
+  return /^(?:kiem\s*tra|kt\s+(?:hk|gk|ck|\d|15|45|mon)|bai\s*thi|bai\s*kiem\s*tra|thi\s+(?:hk|gk|ck|cuoi|giua|thu|hoc\s*ky|tot\s*nghiep)|exam\b|midterm\b|final\s*exam|semester\s*exam|test\b|quiz\b|danh\s*gia\s*(?:giua|cuoi|dinh\s*ky)|van\s*dap\b)/.test(firstNorm) ||
+    /\b(?:kiem tra hki|kiem tra hkii|kiem tra gk|kiem tra ck|kiem tra giua|kiem tra cuoi|kiem tra 15|kiem tra 45|kiem tra 1 tiet|thi hki|thi hkii|thi thu|thi cuoi|thi giua|midterm exam|final exam|sem(?:ester)?\s*(?:1|2|i|ii)\s*(?:exam|test)|term\s*[1-3]\s*(?:exam|test)|(?:midterm|final|mock|unit|chapter|oral|speaking|listening|writing|reading|progress|placement|diagnostic|ap|ib|sat|ielts)\s*(?:\d+\s*)?(?:exam|test|quiz)|bai\s*(?:thi|kiem\s*tra)|danh gia dinh ky|danh gia cuoi|danh gia giua)\b/.test(fullNorm);
+}
+
+function isDrillOrAssemblyCell_(raw) {
+  var norm = stripAccents_(raw);
+  return /\b(?:dien tap|pccc|phong chay|chua chay|fire drill|evacuation drill|earthquake drill|emergency drill|tap huan|chao co|le chao co|hop phu huynh|parent[-\s]?teacher|kham suc khoe|health check|medical check|tiem chung|khao sat)\b/.test(norm);
 }
 
 function isFestivalCell_(raw) {
-  if (!raw || isHolidayCell_(raw) || isExamCell_(raw)) return false;
+  if (!raw || isHolidayCell_(raw) || isExamCell_(raw) || isDrillOrAssemblyCell_(raw)) return false;
   var norm = stripAccents_(raw);
   if (/(?:good morning|khai giang|rehearsal|da ngoai|field trip|hdtn|hoat dong\s*(?:trai nghiem|huong nghiep))/.test(norm)) return false;
-  return /\b(?:giang sinh|noel|christmas|xmas|trung thu|mid[-\s]?autumn|ram thang tam|ram thang gieng|ram thang bay|nguyen tieu|vu lan|han thuc|doan ngo|phat dan|vesak|ong cong ong tao|tat nien|halloween|valentine|easter|phuc sinh|thanksgiving|ta on|earth day|countdown|new year'?s?\s*eve|le hoi|festival|ngay hoi|hoi xuan|hoi cho|spring fair|tet fair|cho tet|carnival|gala|prom|talent show|sports day|field day|hoi thao|van nghe|nha giao|20\/11|0?8\/0?3|20\/10|0?1\/0?6|26\/0?3|28\/0?6|13\/10|21\/0?4|22\/0?4|14\/0?2|19\/0?8|27\/0?7|22\/12|31\/12|quoc khanh|national day|gio to|hung vuong|giai phong|thong nhat|30\/0?4|ky niem|cultural day|international day|un day|book day|science fair|steam day|stem day|career day|summer camp|winter camp|be giang|tong ket|tot nghiep|graduation|award ceremony|tet)\b/.test(norm) ||
+  if (/^(?:toan|van|ngu van|lich su|dia ly|kinh te|giao duc|vat ly|hoa hoc|sinh hoc|tin hoc|cong nghe|chuyen de)\b/.test(norm)) return false;
+  return /\b(?:giang sinh|noel|christmas|xmas|trung thu|mid[-\s]?autumn|ram thang tam|ram thang gieng|ram thang bay|nguyen tieu|vu lan|han thuc|doan ngo|phat dan|vesak|ong cong ong tao|tat nien|banh chung|banh tet|vui xuan|don xuan|khai xuan|chao xuan|du xuan|li xi|mung tuoi|thanh minh|than tai|trung cuu|trung nguyen|ha nguyen|com moi|chol chnam thmay|ok om bok|sene dolta|le hoi kate|kate festival|chua huong|hoi lim|yen tu|den hung|halloween|valentine|easter|phuc sinh|thanksgiving|ta on|earth day|countdown|new year'?s?\s*eve|le hoi|festival|ngay hoi|hoi xuan|hoi cho|spring fair|tet fair|cho tet|carnival|gala|casting|tong duyet|tap van nghe|hoi dien|dem nhac|prom|talent show|sports day|field day|hoi thao|hoi khoe phu dong|rung chuong vang|van nghe|nha giao|20\/11|0?8\/0?3|20\/10|0?1\/0?6|26\/0?3|28\/0?6|13\/10|21\/0?4|22\/0?4|14\/0?2|19\/0?8|27\/0?7|22\/12|31\/12|0?9\/0?1|0?3\/0?2|27\/0?2|20\/0?3|22\/0?3|0?7\/0?5|31\/0?5|0?5\/0?6|21\/0?6|10\/10|0?9\/11|18\/11|23\/11|dien bien phu|ngay thay thuoc|ngay quoc te hanh phuc|ngay moi truong|ngay bao chi|ngay chuyen doi so|ngay phap luat|ngay dai doan ket|ngay di san van hoa|giai phong thu do|thanh lap dang|hoc sinh\s*[-–]?\s*sinh vien|quoc khanh|national day|gio to|hung vuong|giai phong mien nam|thong nhat dat nuoc|30\/0?4|ky niem|cultural day|international day|un day|book day|book swap|english day|club fair|club day|science fair|steam day|stem day|career day|open house|charity|color run|spelling bee|robotics|hackathon|debate|model un|mun|olympiad|showcase|exhibition|trien lam|concert|photo day|yearbook|ky yeu|cam trai|hoi trai|camping|summer camp|winter camp|be giang|tong ket|tot nghiep|graduation|award ceremony|trao giai|tri an|truong thanh|tet)\b/.test(norm) ||
     /^hoat dong\b/.test(norm);
 }
 
+function isRegularSingleClassPattern_(raw) {
+  var first = String(raw || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
+  if (!first) return true;
+  if (/^(?:eng(?:\s*\d+)?|level\s*\d+|science|math)\b/i.test(first)) return true;
+  if (/^(?:toán|văn|ngữ văn|anh|tiếng anh|lý|vật lý|hóa|hóa học|sinh|sinh học|tin|tin học|sử|lịch sử|địa|địa lý|gdktpl|gdcd|gdđp|gdtc|gdqp|shl|hđtn|cn|cđ\s+\S+)\s*[-–]/i.test(first)) return true;
+  if (/ra chơi|recess/i.test(first)) return true;
+  return false;
+}
+
 function isWholeSchoolOrMergedEvent_(raw) {
-  if (!raw) return false;
-  if (isHolidayCell_(raw) || isFestivalCell_(raw) || isExamCell_(raw)) return true;
-  var norm = stripAccents_(raw);
-  return norm.indexOf('nghi le') !== -1 || norm.indexOf('khai giang') !== -1 || norm.indexOf('rehearsal') !== -1 ||
-    norm.indexOf('good morning') !== -1 || norm.indexOf('da ngoai') !== -1 || norm.indexOf('field trip') !== -1 || norm.indexOf('hoi dong') !== -1;
+  var clean = String(raw || '').trim();
+  if (!clean) return false;
+  if (isHolidayCell_(clean) || isFestivalCell_(clean) || isExamCell_(clean) || isDrillOrAssemblyCell_(clean)) return true;
+  var norm = stripAccents_(clean);
+  if (/(?:nghi le|khai giang|rehearsal|tong duyet|tap van nghe|casting|gala|good morning|da ngoai|field trip|hoi dong|dien tap|pccc|chua chay|fire drill|evacuation|chao co|workshop|seminar|talkshow|orientation|conference|assembly|ceremony|open house|hop phu huynh|kham suc khoe|tiem chung|ky yeu|yearbook|photo day|cuoc thi|competition|contest|tournament|olympiad|spelling bee|debate|hackathon|robotics|showcase|trien lam|exhibition|charity|cam trai|camping|picnic|tham quan|giao luu|exchange|trao giai|award|chung ket|ban ket|hoi dien|dem nhac|career|alumni|blood drive|hien mau|khao sat|dinh huong)/.test(norm)) {
+    return true;
+  }
+  if (!isRegularSingleClassPattern_(clean)) {
+    var firstLine = clean.split('\n')[0].trim();
+    if (parseEventTimeBounds_(clean)) return true;
+    if (firstLine.length >= 6 && firstLine.indexOf('-') === -1 && firstLine === firstLine.toLocaleUpperCase('vi') && /\s/.test(firstLine)) return true;
+  }
+  return false;
 }
 
 function isSessionPropagatableEvent_(raw) {
@@ -903,7 +951,7 @@ var HOLIDAY_RULES_ = [
   [/((giai phong|thong nhat|30\/0?4|reunification).*(lao dong|\b0?1\/0?5\b|labor day|labour day))|((lao dong|\b0?1\/0?5\b|labor day|labour day).*(giai phong|thong nhat|30\/0?4|reunification))/, 'Nghỉ Lễ 30/4 – 1/5', 'Reunification & Labor Day Holiday'],
   [/giang sinh|noel|christmas|xmas|christmas eve/, 'Nghỉ Lễ Giáng Sinh', 'Christmas Holiday'],
   [/tet duong lich|tet tay|duong lich|new year'?s?\s*day|\b0?1\/0?1\b/, 'Nghỉ Tết Dương Lịch', "New Year's Day Holiday"],
-  [/tet nguyen dan|tet am lich|tet am|tet co truyen|nghi tet|mung\s*[1-9]\s*tet|giao thua|tat nien|lunar new year|\btet\b/, null, 'Lunar New Year Holiday (Tết)'],
+  [/tet nguyen dan|tet am lich|tet am\b|tet co truyen|tet ta\b|nghi tet|m[uo]ng\s*[1-9]\s*tet|(?:2[3-9]|30)\s*tet\b|giao thua|tat nien|lunar new year|tet holiday|tet break|\btet\b/, null, 'Lunar New Year Holiday (Tết)'],
   [/quoc khanh|national day|\b0?2\/0?9\b/, 'Nghỉ Lễ Quốc Khánh 2/9', 'Vietnam National Day Holiday'],
   [/gio to|hung vuong|10\/0?3\s*(al|am lich|am)?/, 'Nghỉ Lễ Giỗ Tổ Hùng Vương', "Hung Kings' Commemoration Day"],
   [/giai phong|thong nhat|30\/0?4|reunification/, 'Nghỉ Lễ Giải Phóng 30/4', 'Reunification Day Holiday'],
@@ -924,10 +972,53 @@ var HOLIDAY_RULES_ = [
 ];
 
 var FESTIVAL_RULES_ = [
+  [/thanh minh|tomb[-\s]?sweeping/, 'Tết Thanh Minh', 'Thanh Minh (Tomb-Sweeping Day)'],
+  [/via than tai|than tai|10\/0?1\s*(?:al|am)/, 'Ngày Vía Thần Tài', 'God of Wealth Day'],
+  [/trung cuu|0?9\/0?9\s*(?:al|am)|double ninth/, 'Tết Trùng Cửu', 'Double Ninth Festival'],
+  [/ha nguyen|com moi|15\/10\s*(?:al|am)/, 'Tết Hạ Nguyên (Tết Cơm Mới)', 'New Rice Festival (Tết Cơm Mới)'],
+  [/trung nguyen/, 'Lễ Trung Nguyên', 'Trung Nguyên Festival'],
+  [/chol chnam thmay/, 'Lễ Hội Chôl Chnăm Thmây', 'Chol Chnam Thmay (Khmer New Year)'],
+  [/ok om bok/, 'Lễ Hội Ok Om Bok', 'Ok Om Bok Festival'],
+  [/sene dolta/, 'Lễ Sene Dolta', 'Sene Dolta Festival'],
+  [/le hoi kate|kate festival|\bkate\b/, 'Lễ Hội Katê', 'Kate Festival (Cham Heritage)'],
+  [/chua huong|hoi lim|yen tu|den hung/, null, 'Traditional Vietnamese Festival'],
+  [/hoc sinh.*sinh vien|0?9\/0?1\b/, 'Ngày Truyền Thống Học Sinh – Sinh Viên 9/1', "Vietnamese Students' Day (9/1)"],
+  [/thanh lap dang|0?3\/0?2\b/, 'Ngày Thành Lập Đảng 3/2', 'Party Founding Day (3/2)'],
+  [/thay thuoc viet nam|27\/0?2\b/, 'Ngày Thầy Thuốc Việt Nam 27/2', "Vietnamese Doctors' Day (27/2)"],
+  [/quoc te hanh phuc|20\/0?3\b|day of happiness/, 'Ngày Quốc Tế Hạnh Phúc 20/3', 'International Day of Happiness'],
+  [/ngay nuoc the gioi|22\/0?3\b|world water day/, 'Ngày Nước Thế Giới 22/3', 'World Water Day'],
+  [/dien bien phu|0?7\/0?5\b/, 'Chiến Thắng Điện Biên Phủ 7/5', 'Dien Bien Phu Victory Day (7/5)'],
+  [/khong thuoc la|31\/0?5\b|no tobacco/, 'Ngày Thế Giới Không Thuốc Lá 31/5', 'World No Tobacco Day'],
+  [/moi truong the gioi|0?5\/0?6\b|world environment/, 'Ngày Môi Trường Thế Giới 5/6', 'World Environment Day'],
+  [/bao chi cach mang|21\/0?6\b/, 'Ngày Báo Chí Cách Mạng Việt Nam 21/6', 'Vietnam Revolutionary Press Day'],
+  [/chuyen doi so/, 'Ngày Chuyển Đổi Số Quốc Gia 10/10', 'National Digital Transformation Day'],
+  [/giai phong thu do|10\/10\b/, 'Ngày Giải Phóng Thủ Đô 10/10', 'Capital Liberation Day (10/10)'],
+  [/phap luat viet nam|0?9\/11\b|law day/, 'Ngày Pháp Luật Việt Nam 9/11', 'Vietnam Law Day'],
+  [/dai doan ket|18\/11\b/, 'Ngày Đại Đoàn Kết Toàn Dân Tộc 18/11', 'National Great Unity Day'],
+  [/di san van hoa|23\/11\b|heritage day/, 'Ngày Di Sản Văn Hóa Việt Nam 23/11', 'Vietnam Cultural Heritage Day'],
+  [/rung chuong vang|golden bell/, 'Hội Thi Rung Chuông Vàng', 'Ring the Golden Bell Quiz'],
+  [/hoi khoe phu dong/, 'Hội Khỏe Phù Đổng', 'Phù Đổng School Sports Games'],
+  [/tri an.*truong thanh|le truong thanh/, null, 'Gratitude & Coming-of-Age Ceremony'],
+  [/english day|ngay hoi tieng anh/, null, 'English Day'],
+  [/club fair|club day|ngay hoi cau lac bo|ngay hoi clb/, null, 'Club Fair'],
+  [/hop phu huynh|parent[-\s]?teacher|ptc\b/, 'Họp Phụ Huynh', 'Parent-Teacher Conference'],
+  [/kham suc khoe|health check|medical check/, 'Khám Sức Khỏe Định Kỳ', 'Student Health Check'],
+  [/chup hinh|chup anh|ky yeu|photo day|yearbook/, null, 'Photo / Yearbook Day'],
+  [/open house|ngay hoi tuyen sinh/, 'Ngày Hội Open House', 'Open House'],
+  [/career day|ngay hoi nghe nghiep|dinh huong nghe nghiep/, null, 'Career Day'],
+  [/cam trai|hoi trai|camping/, null, 'School Camp'],
+  [/khai giang|opening ceremony/, 'Lễ Khai Giảng Năm Học', 'School Year Opening Ceremony'],
+  [/dien tap\s*pccc|phong chay chua chay|\bpccc\b|fire drill|evacuation drill|emergency drill/, 'Diễn Tập PCCC', 'Fire Drill (PCCC)'],
+  [/casting.*gala.*trung hoc|gala.*kh[oô]i trung hoc/, null, 'High School Gala Casting'],
+  [/\bcasting\b/, null, 'Gala / Performance Casting'],
+  [/\btap van nghe\b|van nghe rehearsal|music rehearsal|performance rehearsal/, 'Tập Văn Nghệ', 'Performing Arts Rehearsal'],
+  [/\btong duyet\b|dress rehearsal|full rehearsal/, 'Tổng Duyệt Chương Trình', 'Full Dress Rehearsal'],
   [/hoat dong giang sinh|christmas activit/, 'Hoạt Động Giáng Sinh', 'Christmas Activity'],
   [/le hoi giang sinh|christmas festival|xmas festival|christmas party|tiec giang sinh/, 'Lễ Hội Giáng Sinh', 'Christmas Festival'],
   [/giang sinh|noel|christmas|xmas/, null, 'Christmas Celebration'],
   [/hoi xuan|spring fair|spring festival|tet fair|cho tet|hoi cho tet|hoi cho xuan/, null, 'Spring Festival (Hội Xuân)'],
+  [/banh chung|banh tet|goi banh/, null, 'Tết Bánh Chưng Wrapping Activity'],
+  [/vui xuan|don xuan|khai xuan|chao xuan|li xi|mung tuoi/, null, 'Lunar New Year Spring Celebration'],
   [/tat nien|year[-\s]?end party|year[-\s]?end celebration/, null, 'Year-End Celebration'],
   [/ong cong ong tao|kitchen gods|23\/12\s*(al|am)/, 'Tết Ông Công Ông Táo', 'Kitchen Gods Day'],
   [/nguyen tieu|ram thang gieng|lantern festival/, 'Tết Nguyên Tiêu (Rằm Tháng Giêng)', 'Lantern Festival'],
@@ -988,23 +1079,44 @@ function cleanCell_(raw) {
     }
     return { vi: hVi || 'Nghỉ Lễ', en: hEn, teacher: 'Nghỉ toàn trường', note: lines.join(' • '), type: 'holiday', colorId: '2' };
   }
-  if (isExamCell_(first)) {
+  if (isExamCell_(raw)) {
     var eventTime = '';
     var room = '';
-    var teacher = '';
+    var teachers = [];
     var extra = [];
+    var termLine = first;
+    var subRaw = '';
+    var eParts = first.split(/[-–—:]/).map(function (p) { return p.trim(); }).filter(Boolean);
+    var firstIsExam = isExamCell_(first);
+    if (firstIsExam) {
+      termLine = eParts[0] || first;
+      subRaw = eParts.slice(1).join(' - ').trim();
+      if (isRoomCode_(subRaw)) { room = subRaw; subRaw = ''; }
+    } else {
+      subRaw = eParts[0] || first;
+      var rhs = eParts.slice(1).join(' - ').trim();
+      if (rhs && isRoomCode_(rhs)) room = rhs;
+      else if (rhs) subRaw = first;
+      termLine = '';
+      for (var ti = 1; ti < lines.length; ti++) {
+        if (isExamCell_(lines[ti])) { termLine = lines[ti]; break; }
+      }
+    }
     for (var li = 1; li < lines.length; li++) {
       var bounds = parseEventTimeBounds_(lines[li]);
-      if (bounds && !eventTime) { eventTime = bounds.start + ' - ' + bounds.end; continue; }
-      if (/^(mr|ms|mrs|thầy|cô|gv|giám thị)\b/i.test(lines[li])) { teacher = lines[li]; continue; }
-      if (!room && /(thư viện|hội trường|phòng|room|hall|library|lab|sân|tầng|auditorium|^p\.?\s*\d|^r\s*\d|\b\d{3,4}[a-z]?\b)/i.test(lines[li])) { room = lines[li]; continue; }
-      extra.push(lines[li]);
+      if (bounds && /^\d{1,2}:\d{2}\s*[-–—]\s*\d{1,2}:\d{2}$/.test(lines[li].replace(/[\u2010-\u2015\u2212]/g, '-').trim())) {
+        if (!eventTime) eventTime = bounds.start + ' - ' + bounds.end;
+        continue;
+      }
+      if (bounds && !eventTime) eventTime = bounds.start + ' - ' + bounds.end;
+      if (/^(mr|ms|mrs|dr|thầy|cô|gv|giám thị)\b/i.test(lines[li])) { teachers.push(lines[li]); continue; }
+      if (!room && (isRoomCode_(lines[li]) || /(thư viện|hội trường|phòng|room|hall|library|lab|sân|tầng|auditorium|^p\.?\s*\d|^r\.?\s*\d|\b\d{3,4}[a-z]?\b)/i.test(lines[li]))) { room = lines[li]; continue; }
+      if (lines[li] !== termLine || !firstIsExam) extra.push(lines[li]);
     }
-    var eParts = first.split(/[-–—:]/).map(function (p) { return p.trim(); }).filter(Boolean);
-    var normPre = stripAccents_(eParts[0] || first);
+    var normPre = stripAccents_(termLine || first);
     var termVi = '', termEn = '';
-    if (/\bhk\s*ii\b|\bhk\s*2\b/.test(normPre)) { termVi = 'HKII'; termEn = 'Semester 2'; }
-    else if (/\bhk\s*i\b|\bhk\s*1\b/.test(normPre)) { termVi = 'HKI'; termEn = 'Semester 1'; }
+    if (/\bhk\s*ii\b|\bhk\s*2\b|\bsem(?:ester)?\s*(?:2|ii)\b/.test(normPre)) { termVi = 'HKII'; termEn = 'Semester 2'; }
+    else if (/\bhk\s*i\b|\bhk\s*1\b|\bsem(?:ester)?\s*(?:1|i)\b/.test(normPre)) { termVi = 'HKI'; termEn = 'Semester 1'; }
     else if (/\bgk\s*ii\b|\bgk\s*2\b|giua\s*ky\s*(?:ii|2)/.test(normPre)) { termVi = 'GKII'; termEn = 'Midterm 2'; }
     else if (/\bgk\s*i\b|\bgk\s*1\b|giua\s*ky\s*(?:i|1)/.test(normPre)) { termVi = 'GKI'; termEn = 'Midterm 1'; }
     else if (/\bgk\b|giua\s*ky|midterm/.test(normPre)) { termVi = 'Giữa Kỳ'; termEn = 'Midterm'; }
@@ -1026,26 +1138,58 @@ function cleanCell_(raw) {
       'GDQP': { vi: 'Giáo Dục Quốc Phòng', en: 'National Defense Education' },
       'MATH': { vi: 'Toán Tiếng Anh (Math)', en: 'English Mathematics' }, 'SCIENCE': { vi: 'Khoa Học Tiếng Anh (Science)', en: 'English Science' },
     };
-    var subRaw = eParts.slice(1).join(' - ').trim();
     var mappedSub = subRaw ? eSubMap[subRaw.replace(/\s*\d+$/, '').trim().toUpperCase()] : null;
     var subVi = subRaw ? (mappedSub ? mappedSub.vi : toTitleVi_(subRaw)) : '';
     var subEn = subRaw ? (mappedSub ? mappedSub.en : subVi) : '';
-    var isQuiz = /\bquiz\b|15\s*'?/i.test(first);
+    var isQuiz = /\bquiz\b|15\s*'?/i.test(termLine || first);
+    var isTest = /\btest\b/i.test(termLine || first);
     var labelVi = termVi ? ('Kiểm Tra ' + termVi) : (isQuiz ? 'Kiểm Tra Nhanh' : 'Kiểm Tra');
-    var labelEn = termEn ? (termEn + ' Exam') : (isQuiz ? 'Quiz' : 'Exam / Test');
+    var labelEn = termEn ? (termEn + (isTest ? ' Test' : ' Exam')) : (isQuiz ? 'Quiz' : (isTest ? 'Test' : 'Exam / Test'));
     return {
       vi: subVi ? (labelVi + ' · ' + subVi) : labelVi,
       en: subEn ? (labelEn + ' · ' + subEn) : labelEn,
-      teacher: teacher || 'Giám thị',
-      note: [eventTime, room].concat(extra).filter(Boolean).join(' • '),
+      teacher: teachers.length > 0 ? teachers.join(' & ') : 'Giám thị',
+      note: [eventTime, room ? formatVenue_(room) : ''].concat(extra).filter(Boolean).join(' • '),
       room: room,
       eventTime: eventTime,
       type: 'exam',
       colorId: '5',
     };
   }
+  if (isDrillOrAssemblyCell_(raw)) {
+    var isFire = /pccc|chữa cháy|phòng cháy|fire drill/i.test(first);
+    var isParent = /họp phụ huynh|parent[-\s]?teacher/i.test(first);
+    var isHealth = /khám sức khỏe|health check/i.test(first);
+    var dBounds = parseEventTimeBounds_(lines.join(' '));
+    return {
+      vi: isFire ? 'Diễn Tập PCCC' : (isParent ? 'Họp Phụ Huynh' : (isHealth ? 'Khám Sức Khỏe Định Kỳ' : toTitleVi_(first))),
+      en: isFire ? 'Fire Drill (PCCC)' : (isParent ? 'Parent-Teacher Conference' : (isHealth ? 'Student Health Check' : toTitleVi_(first))),
+      teacher: 'Toàn Trường',
+      note: lines.slice(1).join(' • '),
+      eventTime: dBounds ? (dBounds.start + ' - ' + dBounds.end) : '',
+      type: 'event',
+      colorId: '11',
+    };
+  }
   if (isFestivalCell_(raw)) {
-    var fVi = toTitleVi_(first);
+    var extraLines = lines.slice(1).filter(function (l) { return !/^\d{1,2}:\d{2}\s*[-–—]\s*\d{1,2}:\d{2}$/.test(l.replace(/[\u2010-\u2015\u2212]/g, '-').trim()); });
+    var fRoom = '';
+    var fTeacher = 'Toàn Trường';
+    for (var ri = 0; ri < extraLines.length; ri++) {
+      if (!fRoom && isRoomCode_(extraLines[ri])) fRoom = extraLines[ri];
+      else if (/^(?:mr|ms|mrs|dr|thầy|cô|gv)\.?\s+/i.test(extraLines[ri])) {
+        fTeacher = fTeacher === 'Toàn Trường' ? extraLines[ri] : (fTeacher + ' & ' + extraLines[ri]);
+      }
+    }
+    var headline = first;
+    var teaMatch = first.match(/^(.+?)\s*[-–]\s*([A-ZÀ-Ỹa-zà-ỹ.\s]{2,})$/);
+    if (teaMatch && /(?:tập\s*văn\s*nghệ|tổng\s*duyệt|rehearsal|luyện\s*tập|hội\s*thao)/i.test(teaMatch[1])) {
+      headline = teaMatch[1].trim();
+      var rhsF = teaMatch[2].trim();
+      if (isRoomCode_(rhsF)) fRoom = fRoom || rhsF;
+      else if (rhsF) fTeacher = 'Thầy/Cô ' + toTitleVi_(rhsF);
+    }
+    var fVi = toTitleVi_(headline);
     var fEn = fVi;
     for (var fi = 0; fi < FESTIVAL_RULES_.length; fi++) {
       if (FESTIVAL_RULES_[fi][0].test(norm)) {
@@ -1054,21 +1198,14 @@ function cleanCell_(raw) {
         break;
       }
     }
-    var extraLines = lines.slice(1).filter(function (l) { return !parseEventTimeBounds_(l); });
-    var fRoom = '';
-    for (var ri = 0; ri < extraLines.length; ri++) {
-      if (/(thư viện|hội trường|sân|phòng|room|hall|auditorium|library|stage|gym|^p\.?\s*\d|^r\s*\d|\d{3,4})/i.test(extraLines[ri])) {
-        fRoom = extraLines[ri];
-        break;
-      }
-    }
     var fBounds = parseEventTimeBounds_(lines.join(' '));
     var fTime = fBounds ? (fBounds.start + ' - ' + fBounds.end) : '';
+    var fNoteExtras = extraLines.filter(function (l) { return l !== fRoom && fTeacher.indexOf(l) === -1; });
     return {
       vi: fVi,
       en: fEn,
-      teacher: 'Toàn Trường',
-      note: [fTime].concat(extraLines.filter(function (l) { return l !== fRoom; })).filter(Boolean).join(' • '),
+      teacher: fTeacher,
+      note: (fNoteExtras.length > 0 ? fNoteExtras : (fTime ? [fTime] : [])).join(' • '),
       room: fRoom,
       eventTime: fTime,
       type: 'festival',
@@ -1120,6 +1257,11 @@ function cleanCell_(raw) {
       'ĐỊA': { vi: 'Địa Lý', en: 'Geography' },
     };
     var mapped = map[subKey] || { vi: parts[0].trim(), en: parts[0].trim() };
+    var rhsRaw = parts.slice(1).join('-').trim();
+    if (isRoomCode_(rhsRaw)) {
+      var tLines = lines.slice(1).filter(function (l) { return /^(mr|ms|mrs|dr|thầy|cô)/i.test(l); });
+      return { vi: mapped.vi, en: mapped.en, room: rhsRaw, teacher: tLines.length > 0 ? tLines.join(' & ') : 'Giáo viên bộ môn', note: lines.join(' • ') };
+    }
     var tMap = {
       'TIỀNG': 'Cô Tiềng', 'CAM': 'Cô Cam', 'TUYẾT': 'Cô Tuyết', 'THƯƠNG': 'Cô Thương',
       'THÀNH': 'Thầy Thành', 'THUẬN': 'Thầy Thuận', 'QUÂN': 'Thầy Quân', 'CÔNG': 'Thầy Công',
@@ -1129,7 +1271,7 @@ function cleanCell_(raw) {
     return {
       vi: mapped.vi,
       en: mapped.en,
-      teacher: tMap[teaKey] || ('Thầy/Cô ' + teaKey),
+      teacher: tMap[teaKey] || ('Thầy/Cô ' + toTitleVi_(rhsRaw)),
       note: lines.join(' • '),
     };
   }

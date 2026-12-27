@@ -222,12 +222,17 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
                 <User className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate max-w-[160px] sm:max-w-[200px]">{displayTeacher}</span>
               </span>
-              {isExam && typeof item.period === 'number' && (
+              {(isExam || isFestival) && (typeof item.period === 'number' || /^\d+-\d+$/.test(String(item.period))) && (
                 <span className="tabular-nums font-bold">
-                  {language === 'vi' ? `Tiết ${item.period}` : `Period ${item.period}`}
+                  {language === 'vi' ? `Tiết ${String(item.period).replace('-', '–')}` : `${String(item.period).includes('-') ? 'Periods' : 'Period'} ${String(item.period).replace('-', '–')}`}
                 </span>
               )}
             </div>
+            {isFestival && item.note && item.note !== displayTime && (
+              <p className="text-[11px] font-semibold leading-snug pt-0.5 m-0" style={{ color: specialMuted }}>
+                {item.note}
+              </p>
+            )}
           </div>
         </div>
 
@@ -288,7 +293,11 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         <div
           className={`w-9 h-9 xs:w-10 xs:h-10 sm:w-12 sm:h-12 rounded-xl xs:rounded-2xl sm:rounded-[18px] flex items-center justify-center font-display font-black text-xs xs:text-sm sm:text-base shrink-0 shadow-xs tabular-nums transition-transform group-hover:scale-105 ${getPeriodBadgeStyle(item.period, isCurrent)}`}
         >
-          {typeof item.period === 'number' ? `T${item.period}` : 'T'}
+          {typeof item.period === 'number'
+            ? `T${item.period}`
+            : /^\d+-\d+$/.test(String(item.period))
+              ? `T${String(item.period).replace('-', '–')}`
+              : 'T'}
         </div>
 
         {/* Center: Subject title, teacher badge with person icon, note */}

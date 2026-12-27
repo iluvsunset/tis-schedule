@@ -18,7 +18,7 @@ import { getVietnamTime, VietnamTimeInfo, getDateStatus } from './utils/vietnamT
 import { checkAndTriggerEveningReminder } from './utils/notificationService';
 import { initCreamyKeyboardListener } from './utils/audio';
 
-const ROOM_CACHE_PREFIX = 'tis_room_cache_v2_';
+const ROOM_CACHE_PREFIX = 'tis_room_cache_v3_';
 
 const DAY_OF_WEEK_MAP: Record<number, DayKey> = {
   0: 'sun',

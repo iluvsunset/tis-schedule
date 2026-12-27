@@ -3,9 +3,12 @@ import { SCHEDULE_DATA as FALLBACK_DATA, getFallbackRoomSchedule } from '../data
 import { formatScheduleDate } from '../utils/vietnamTime';
 import {
   SUBJECT_NAME_MAP,
+  extractTimeRange,
   formatTeacherDisplay,
+  isRoomCode,
   isHolidayText,
   isExamText,
+  isDrillOrAssemblyText,
   isFestivalText,
   isWholeSchoolOrMergedEventText,
   isSessionPropagatableEventText,
@@ -234,11 +237,11 @@ export function parseCSVTokens(csvText: string): string[][] {
         insideQuotes = !insideQuotes;
       }
     } else if (char === ',' && !insideQuotes) {
-      currentRow.push(currentCell.trim());
+      currentRow.push(currentCell.replace(/\u00a0/g, ' ').trim());
       currentCell = '';
     } else if ((char === '\r' || char === '\n') && !insideQuotes) {
       if (char === '\r' && nextChar === '\n') i++;
-      currentRow.push(currentCell.trim());
+      currentRow.push(currentCell.replace(/\u00a0/g, ' ').trim());
       rows.push(currentRow);
       currentRow = [];
       currentCell = '';
@@ -247,7 +250,7 @@ export function parseCSVTokens(csvText: string): string[][] {
     }
   }
   if (currentCell || currentRow.length > 0) {
-    currentRow.push(currentCell.trim());
+    currentRow.push(currentCell.replace(/\u00a0/g, ' ').trim());
     rows.push(currentRow);
   }
   return rows;
@@ -336,9 +339,9 @@ export const formatTeacherName = (tea: string): string => {
   const clean = tea.trim().toUpperCase();
   if (TEACHER_NAME_MAP[clean]) return TEACHER_NAME_MAP[clean];
   if (/^[CT]\.\s*/i.test(tea)) {
-    return tea.replace(/^[CT]\.\s*/i, m => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy ');
+    return formatTeacherDisplay(tea.replace(/^[CT]\.\s*/i, m => m.toUpperCase().startsWith('C') ? 'Cô ' : 'Thầy '));
   }
-  return `Thầy/Cô ${tea}`;
+  return formatTeacherDisplay(`Thầy/Cô ${tea.trim()}`);
 };
 
 /**
@@ -442,7 +445,22 @@ export const cleanSubjectName = (raw: string): CleanedSubjectInfo => {
     };
   }
 
-  // Festivals & Celebrations (e.g. "HOẠT ĐỘNG GIÁNG SINH", Mid-Autumn, Halloween, Spring Fair)
+  // Safety drills / assemblies / health checks / parent conferences (e.g. "DIỄN TẬP PCCC")
+  if (isDrillOrAssemblyText(raw)) {
+    const isFire = /pccc|chữa cháy|phòng cháy|fire drill/i.test(firstLine);
+    const isParent = /họp phụ huynh|parent[-\s]?teacher/i.test(firstLine);
+    const isHealth = /khám sức khỏe|health check/i.test(firstLine);
+    return {
+      vi: isFire ? 'Diễn Tập PCCC' : isParent ? 'Họp Phụ Huynh' : isHealth ? 'Khám Sức Khỏe Định Kỳ' : firstLine,
+      en: isFire ? 'Fire Drill (PCCC)' : isParent ? 'Parent-Teacher Conference' : isHealth ? 'Student Health Check' : firstLine,
+      teacher: 'Toàn Trường',
+      note: lines.slice(1).join(' • '),
+      eventTime: extractTimeRange(raw),
+      type: 'event'
+    };
+  }
+
+  // Festivals & Celebrations (e.g. "HOẠT ĐỘNG GIÁNG SINH", Gala Casting, Rehearsal, Mid-Autumn, Halloween, Spring Fair)
   const festival = parseFestivalCell(raw);
   if (festival) {
     return festival;
@@ -473,18 +491,28 @@ export const cleanSubjectName = (raw: string): CleanedSubjectInfo => {
     };
   }
 
-  // Format: "MÔN-GIÁO VIÊN" e.g. "TOÁN-NHI", "GDTC-HẢI"
+  // Format: "MÔN-GIÁO VIÊN" e.g. "TOÁN-NHI", "GDTC-HẢI", or "SUBJECT - R. 504"
   if (firstLine.includes('-')) {
     const parts = firstLine.split('-');
     const sub = parts[0].trim();
-    const tea = parts.slice(1).join('-').trim();
+    const rhs = parts.slice(1).join('-').trim();
 
     const cleanSub = sub.replace(/\s*\d+$/, '').trim().toUpperCase();
     const mapped = SUBJECT_NAME_MAP[cleanSub] || { vi: sub, en: sub };
+    if (isRoomCode(rhs)) {
+      const teacherLines = lines.slice(1).filter(l => /^(mr|ms|mrs|dr|thầy|cô)/i.test(l));
+      return {
+        vi: mapped.vi,
+        en: mapped.en,
+        room: rhs,
+        teacher: teacherLines.length > 0 ? teacherLines.join(' & ') : 'Giáo viên bộ môn',
+        note: lines.join(' • ')
+      };
+    }
     return {
       vi: mapped.vi,
       en: mapped.en,
-      teacher: formatTeacherName(tea),
+      teacher: formatTeacherName(rhs),
       note: lines.length > 1 ? lines.join(' • ') : firstLine
     };
   }
@@ -603,6 +631,10 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
       const timeParts = timeText.split('-').map(t => t.trim());
       const startTime = formatTime(timeParts[0]);
       const endTime = formatTime(timeParts[1]);
+      // Skip malformed/inverted time rows (e.g. "17:55 - 17:40") when no class is scheduled
+      const [sh, sm] = startTime.split(':').map(Number);
+      const [eh, em] = endTime.split(':').map(Number);
+      if (eh * 60 + em <= sh * 60 + sm && row.slice(firstClassCol).every(c => !(c || '').trim())) continue;
       parsedRows.push({ session: scanSession, startTime, endTime, periodText, row });
     }
 
@@ -685,13 +717,12 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         }
       }
 
-      // Track spanning multi-period event (exams, Good Morning, ceremonies, etc.)
+      // Track spanning multi-period event (exams, Good Morning, multi-range casting/ceremonies, etc.)
       if (cellValue && !wholeSessionEvent) {
-        const normalizedCell = cellValue.replace(/[\u2010-\u2015\u2212]/g, '-');
-        const spanMatch = normalizedCell.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
-        if (spanMatch) {
+        const spanRange = extractTimeRange(cellValue);
+        if (spanRange) {
           activeSpanningEvent = cellValue;
-          spanningEventEndTime = formatTime(spanMatch[2]);
+          spanningEventEndTime = formatTime(spanRange.split('-')[1].trim());
         } else if (!cellValue.toUpperCase().includes('GOOD MORNING')) {
           activeSpanningEvent = null;
           spanningEventEndTime = null;
@@ -721,9 +752,11 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         ...(cleaned.eventTheme ? { eventTheme: cleaned.eventTheme } : {})
       };
 
+      const coveredBySpan = Boolean(activeSpanningEvent && spanningEventEndTime && endTime < spanningEventEndTime);
+
       if (currentSession === 'morning') {
         morningItems.push(item);
-        if (periodNum === 2 && section.dayConfig.key !== 'sat' && section.dayConfig.key !== 'sun' && !wholeSessionEvent) {
+        if (periodNum === 2 && section.dayConfig.key !== 'sat' && section.dayConfig.key !== 'sun' && !wholeSessionEvent && !coveredBySpan) {
           morningItems.push({
             period: 'recess',
             time: `${endTime} - 09:30`,
@@ -739,7 +772,7 @@ export function parseSheetCSV(csvText: string, targetClassId: string = '11-tn'):
         }
       } else {
         afternoonItems.push(item);
-        if (periodNum === 2 && !wholeSessionEvent) {
+        if (periodNum === 2 && !wholeSessionEvent && !coveredBySpan) {
           afternoonItems.push({
             period: 'recess',
             time: `${endTime} - 15:20`,

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { fetchLiveSchedule, getAllSheetTabs, getLatestSheetTab } from '../src/services/googleSheetService';
 import { ScheduleData, ScheduleItem, SubjectType } from '../src/types/schedule';
-import { formatRoomLocation } from '../src/utils/specialDays';
+import { formatRoomLocation, extractTimeRange, isWholeSchoolOrMergedEventText } from '../src/utils/specialDays';
 
 const execFileAsync = promisify(execFile);
 
@@ -198,13 +198,10 @@ function periodRangesOverlap(tagA?: string | null, tagB?: string | null): boolea
 
 function parseEventTimeBounds(eventTime?: string): { start: string; end: string } | null {
   if (!eventTime) return null;
-  const m = eventTime.replace(/[\u2010-\u2015\u2212]/g, '-').match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
-  if (!m) return null;
-  const pad = (t: string) => {
-    const [h, min] = t.split(':').map(Number);
-    return `${String(h || 0).padStart(2, '0')}:${String(min || 0).padStart(2, '0')}`;
-  };
-  return { start: pad(m[1]), end: pad(m[2]) };
+  const range = extractTimeRange(eventTime);
+  if (!range) return null;
+  const [start, end] = range.split('-').map((s) => s.trim());
+  return start && end ? { start, end } : null;
 }
 
 function normalizeText(text?: string): string {
@@ -270,7 +267,9 @@ function buildDesiredEvents(
     const slotKey = `${isoDate}|${startTime}`;
     const summary = item.subjectVi;
     const isDefaultRoom = !item.room || item.room.trim().toLowerCase() === (schedule.room || '').trim().toLowerCase();
-    const location = locationOverride ?? (item.type === 'holiday' || (item.type === 'festival' && isDefaultRoom) ? 'TIS' : formatLocation(item.room || schedule.room));
+    const isCampusWide = item.type === 'holiday'
+      || ((item.type === 'festival' || item.type === 'event') && isDefaultRoom && (item.teacher === 'Toàn Trường' || isWholeSchoolOrMergedEventText(item.subjectVi)));
+    const location = locationOverride ?? (isCampusWide ? 'TIS' : formatLocation(item.room || schedule.room));
     const start = `${isoDate}T${startTime}:00+07:00`;
     const end = `${isoDate}T${endTime}:00+07:00`;
     const colorId = SUBJECT_COLOR_MAP[item.type] || '1';
@@ -301,13 +300,19 @@ function buildDesiredEvents(
   };
 
   const pushSession = (isoDate: string, session: 'M' | 'A', rawItems: ScheduleItem[]) => {
-    const items = rawItems.filter((item) => item.type !== 'break' && item.startTime && item.endTime);
+    const items = rawItems.filter(
+      (item) =>
+        item.type !== 'break' &&
+        item.startTime &&
+        item.endTime &&
+        !/^(?:tự học \/ nghỉ|self study)/i.test(item.subjectVi || '')
+    );
     const sessionLabel = session === 'M' ? 'Sáng' : 'Chiều';
     let i = 0;
 
     while (i < items.length) {
       const first = items[i];
-      const isSpecialSpan = first.type === 'exam' || first.type === 'festival' || first.type === 'holiday';
+      const isSpecialSpan = first.type === 'exam' || first.type === 'festival' || first.type === 'holiday' || first.type === 'event';
 
       if (isSpecialSpan) {
         let j = i;

@@ -5,6 +5,7 @@ import {
   SUBJECT_NAME_MAP,
   extractTimeRange,
   formatTeacherDisplay,
+  formatTitleCaseVi,
   isRoomCode,
   isHolidayText,
   isExamText,
@@ -401,24 +402,31 @@ export const cleanSubjectName = (raw: string): CleanedSubjectInfo => {
     return exam;
   }
 
-  // Opening Ceremony
-  if (/khai giảng/i.test(firstLine)) {
+  // Opening Ceremony / Back to School
+  if (/khai giảng|lễ tựu trường/i.test(firstLine)) {
+    const isOpening = /khai giảng/i.test(firstLine);
     return {
-      vi: 'Lễ Khai Giảng Năm Học',
-      en: 'School Year Opening Ceremony',
+      vi: isOpening ? 'Lễ Khai Giảng Năm Học' : formatTitleCaseVi(firstLine),
+      en: isOpening ? 'School Year Opening Ceremony' : 'Back to School Ceremony',
       teacher: 'Toàn Trường (All School)',
-      note: lines.join(' • '),
+      note: lines.slice(1).join(' • '),
+      room: lines.slice(1).find(l => isRoomCode(l)),
+      eventTime: extractTimeRange(raw),
       type: 'event'
     };
   }
 
-  // Rehearsal
+  // Rehearsal (Gala, Opening, Closing, etc. — preserve actual headline instead of assuming Opening Ceremony)
   if (/rehearsal/i.test(firstLine)) {
+    const isOpeningRehearsal = /khai giảng|tựu trường|back to school/i.test(raw);
+    const venueHint = firstLine.includes('-') ? firstLine.split('-').slice(1).join('-').trim() : undefined;
     return {
-      vi: 'Rehearsal Lễ Khai Giảng',
-      en: 'Ceremony Rehearsal',
+      vi: formatTitleCaseVi(firstLine),
+      en: isOpeningRehearsal ? 'Ceremony Rehearsal' : formatTitleCaseVi(firstLine),
       teacher: 'Toàn Trường',
-      note: lines.join(' • '),
+      room: venueHint && isRoomCode(venueHint) ? venueHint : lines.slice(1).find(l => isRoomCode(l)),
+      eventTime: extractTimeRange(raw),
+      note: lines.slice(1).join(' • '),
       type: 'event'
     };
   }
@@ -429,32 +437,44 @@ export const cleanSubjectName = (raw: string): CleanedSubjectInfo => {
       vi: 'Sinh Hoạt Đầu Tuần (Good Morning)',
       en: 'Morning Assembly (Good Morning)',
       teacher: 'Toàn Trường',
+      eventTime: extractTimeRange(raw),
       note: lines.join(' • '),
       type: 'event'
     };
   }
 
-  // Field Trip / Dã Ngoại
-  if (/dã ngoại|field trip/i.test(firstLine)) {
+  // Field Trip / Dã Ngoại (preserve actual batch/grade label instead of hardcoding Đợt 1)
+  if (/dã ngoại|field trip/i.test(firstLine) && !/pre\s*[-–]?\s*trip/i.test(firstLine)) {
+    const batchMatch = firstLine.match(/đợt\s*(\d+)/i);
+    const enLabel = lines.slice(1).find(l => /field trip/i.test(l)) || (batchMatch ? `Field Trip #${batchMatch[1]}` : 'Field Trip');
     return {
-      vi: 'Dã Ngoại Đợt 1 (Field Trip)',
-      en: '1st Field Trip',
+      vi: formatTitleCaseVi(firstLine),
+      en: enLabel,
       teacher: 'Toàn Trường (All School)',
-      note: lines.join(' • '),
+      eventTime: extractTimeRange(raw),
+      note: lines.slice(1).join(' • '),
       type: 'event'
     };
   }
 
-  // Safety drills / assemblies / health checks / parent conferences (e.g. "DIỄN TẬP PCCC")
+  // Safety drills / assemblies / parent conferences / surveys / experiential outings / ceremonies
   if (isDrillOrAssemblyText(raw)) {
     const isFire = /pccc|chữa cháy|phòng cháy|fire drill/i.test(firstLine);
-    const isParent = /họp phụ huynh|parent[-\s]?teacher/i.test(firstLine);
+    const isParent = /họp phụ huynh|họp cmhs|parent[-\s]?teacher|ptc\b/i.test(firstLine);
     const isHealth = /khám sức khỏe|health check/i.test(firstLine);
+    const extraLines = lines.slice(1).filter(l => !/^\d{1,2}[:;]\d{2}\s*(?:-|:)\s*\d{1,2}[:;]\d{2}$/.test(l.replace(/[\u2010-\u2015\u2212]/g, '-').trim()));
+    const room = extraLines.find(l => isRoomCode(l));
+    const teaLines = extraLines
+      .filter(l => /^\((?:mr|ms|mrs|dr|thầy|cô|gv|gvqn|t\.|c\.|th\.)[^)]*\)$/i.test(l) || /^[-–]\s*(?:thầy|cô|tổ)\s+/i.test(l) || /^(?:mr|ms|mrs|dr|thầy|cô|gv)\.?\s+/i.test(l))
+      .map(l => l.replace(/^\(|\)$/g, '').replace(/^[-–]\s*|[-–]\s*$/g, '').trim());
+    const vi = isFire ? 'Diễn Tập PCCC' : isHealth ? 'Khám Sức Khỏe Định Kỳ' : formatTitleCaseVi(firstLine);
+    const en = isFire ? 'Fire Drill (PCCC)' : isParent ? (extraLines.find(l => /parent|ptc/i.test(l)) || 'Parent-Teacher Conference') : isHealth ? 'Student Health Check' : vi;
     return {
-      vi: isFire ? 'Diễn Tập PCCC' : isParent ? 'Họp Phụ Huynh' : isHealth ? 'Khám Sức Khỏe Định Kỳ' : firstLine,
-      en: isFire ? 'Fire Drill (PCCC)' : isParent ? 'Parent-Teacher Conference' : isHealth ? 'Student Health Check' : firstLine,
-      teacher: 'Toàn Trường',
-      note: lines.slice(1).join(' • '),
+      vi,
+      en,
+      teacher: teaLines.length > 0 ? teaLines.join(' & ') : 'Toàn Trường',
+      room,
+      note: extraLines.filter(l => l !== room).join(' • '),
       eventTime: extractTimeRange(raw),
       type: 'event'
     };

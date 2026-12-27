@@ -353,13 +353,13 @@ const HOLIDAY_CATALOG: SpecialCatalogEntry[] = [
   },
   {
     pattern: /\btap van nghe\b|van nghe rehearsal|music rehearsal|performance rehearsal/,
-    vi: 'Tập Văn Nghệ',
+    vi: (firstLine) => formatTitleCaseVi(firstLine) || 'Tập Văn Nghệ',
     en: 'Performing Arts Rehearsal',
     theme: 'celebration'
   },
   {
-    pattern: /\btong duyet\b|dress rehearsal|full rehearsal/,
-    vi: 'Tổng Duyệt Chương Trình',
+    pattern: /\btong duyet\b|dress rehearsal|full rehearsal|chay san khau/,
+    vi: (firstLine) => formatTitleCaseVi(firstLine) || 'Tổng Duyệt Chương Trình',
     en: 'Full Dress Rehearsal',
     theme: 'celebration'
   },
@@ -742,13 +742,13 @@ const FESTIVAL_CATALOG: SpecialCatalogEntry[] = [
   },
   {
     pattern: /\btap van nghe\b|van nghe rehearsal|music rehearsal|performance rehearsal/,
-    vi: 'Tập Văn Nghệ',
+    vi: (firstLine) => formatTitleCaseVi(firstLine) || 'Tập Văn Nghệ',
     en: 'Performing Arts Rehearsal',
     theme: 'celebration'
   },
   {
-    pattern: /\btong duyet\b|dress rehearsal|full rehearsal/,
-    vi: 'Tổng Duyệt Chương Trình',
+    pattern: /\btong duyet\b|dress rehearsal|full rehearsal|chay san khau/,
+    vi: (firstLine) => formatTitleCaseVi(firstLine) || 'Tổng Duyệt Chương Trình',
     en: 'Full Dress Rehearsal',
     theme: 'celebration'
   },
@@ -1009,8 +1009,9 @@ const FESTIVAL_CATALOG: SpecialCatalogEntry[] = [
 const PRESERVE_UPPER_TOKENS = new Set([
   'TIS', 'LMS', 'HKI', 'HKII', 'HK1', 'HK2', 'GKI', 'GKII', 'GK1', 'GK2', 'GK', 'CK', 'SEM',
   'I', 'II', 'III', 'IV', 'V', 'STEM', 'STEAM', 'PE', 'IT', 'ICT', 'CS', 'TN', 'XH',
-  'GDKTPL', 'GDTC', 'GDQP', 'GDCD', 'GDĐP', 'KHTN', 'HĐTN', 'AI', 'UN', 'QĐND', 'AL',
-  'PCCC', 'MUN', 'IELTS', 'SAT', 'AP', 'IB', 'VEX', 'BBQ', 'DJ', 'MC', 'VIP', 'PTC'
+  'GDKTPL', 'GDTC', 'GDQP', 'GDCD', 'GDĐP', 'KHTN', 'LSĐL', 'HĐTN', 'AI', 'UN', 'QĐND', 'AL',
+  'PCCC', 'MUN', 'IELTS', 'SAT', 'AP', 'IB', 'VEX', 'BBQ', 'DJ', 'MC', 'VIP', 'PTC',
+  'CMHS', 'HS', 'THPT', 'THCS', 'CV', 'SC', 'BCH', 'SVHS', 'ĐKDT', 'GV', 'GVCN', 'GVQN', 'BTC', 'CTB', 'DIY'
 ]);
 
 const padTime = (t: string): string => {
@@ -1038,7 +1039,7 @@ export function formatTitleCaseVi(raw: string): string {
       if (PRESERVE_UPPER_TOKENS.has(bare.toUpperCase())) {
         return word.replace(bare, bare.toUpperCase());
       }
-      if (/^\d+[/-]\d+$/.test(bare)) return word;
+      if (/^\d+[/-]\d+$/.test(bare) || /^\d+(?:st|nd|rd|th)$/i.test(bare)) return word;
       const lower = word.toLocaleLowerCase('vi');
       return lower.replace(/\p{L}/u, (ch) => ch.toLocaleUpperCase('vi'));
     })
@@ -1076,11 +1077,17 @@ function toClockMinutes(hhmm: string): number {
 
 /**
  * Extracts the overall spanning time window from one or more HH:MM - HH:MM ranges
- * (e.g. "07:40 - 08:30 Prep\n08:30 - 11:00: Official" -> "07:40 - 11:00").
+ * (handles school typos like "9:15:10:15" or "8:00 - 9;00", and prefers the "HỌC SINH:" line
+ * when student and teacher schedules share one merged cell).
  */
 export function extractTimeRange(text: string): string | undefined {
-  const normalized = (text || '').replace(/[\u2010-\u2015\u2212]/g, '-');
-  const rx = /(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g;
+  const lines = (text || '').split('\n').map(l => l.trim()).filter(Boolean);
+  const studentLine = lines.find(l => /^học\s*sinh\s*:/i.test(l) && /\d{1,2}[:;]\d{2}/.test(l));
+  const target = studentLine || (text || '');
+  const normalized = target
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/(\d{1,2});(\d{2})/g, '$1:$2');
+  const rx = /(\d{1,2}:\d{2})\s*(?:-|:)\s*(\d{1,2}:\d{2})/g;
   let match: RegExpExecArray | null;
   let minStart = Infinity;
   let maxEnd = -1;
@@ -1109,7 +1116,7 @@ export function extractTimeRange(text: string): string | undefined {
 export function isRoomCode(text: string): boolean {
   const clean = (text || '').trim();
   if (!clean) return false;
-  return /^(?:(?:r|p)\.?\s*\d+[a-z]?|phòng\s*\d+[a-z]?|room\s*\d+[a-z]?|thư viện|hội trường|sân trường|sân|tầng\s*\d+|library|auditorium|hall|lab|science lab|gym|stage|\d{3,4}[a-z]?)$/i.test(clean);
+  return /^(?:(?:r|p)\.?\s*\d+[a-z]?|phòng\s*(?:\d+[a-z]?|máy|lab|nhạc|tin|thí nghiệm|họp|tâm lý.*)|room\s*\d+[a-z]?|thư viện|hội trường|sân trường|sân|tầng\s*\d+|lầu\s*\d+|\d+(?:st|nd|rd|th)\s*floor|library|auditorium|hall|lab|computer lab|science lab|gym|stage|diamond place|nhà văn hóa thanh niên|youth cultural house|\d{3,4}[a-z]?)$/i.test(clean);
 }
 
 export function localizeVenue(room: string, language: 'vi' | 'en'): string {
@@ -1163,7 +1170,7 @@ export function detectSpecialDayTheme(text: string): SpecialDayTheme {
   if (/quoc khanh|national day|\b0?2\/0?9\b|gio to|hung vuong|giai phong|thong nhat|30\/0?4|lao dong|\b0?1\/0?5\b|reunification|labor day|labour day|cach mang thang tam|19\/0?8|thuong binh|27\/0?7|qdnd|22\/12|van hoa viet nam|thanh lap dang|0?3\/0?2|dien bien phu|0?7\/0?5|giai phong thu do|10\/10|phap luat|0?9\/11|dai doan ket|18\/11|di san van hoa|23\/11/.test(norm)) {
     return 'national';
   }
-  if (/nha giao|20\/11|phu nu|0?8\/0?3|20\/10|thieu nhi|0?1\/0?6|thanh lap doan|26\/0?3|gia dinh|28\/0?6|doanh nhan|13\/10|ngay sach|21\/0?4|valentine|14\/0?2|phuc sinh|easter|ta on|thanksgiving|earth day|le hoi|festival|ngay hoi|carnival|gala|prom|talent|sports day|hoi thao|van nghe|ky niem|hoat dong|fair|camp|be giang|tong ket|tot nghiep|graduation|celebrat/.test(norm)) {
+  if (/nha giao|20\/11|phu nu|0?8\/0?3|20\/10|thieu nhi|0?1\/0?6|thanh lap doan|26\/0?3|gia dinh|28\/0?6|doanh nhan|13\/10|ngay sach|21\/0?4|valentine|14\/0?2|phuc sinh|easter|ta on|thanksgiving|earth day|le hoi|festival|ngay hoi|carnival|gala|prom|talent|sports day|hoi thao|van nghe|ky niem|hoat dong|fair|camp|be giang|tong ket|tot nghiep|graduation|celebrat|showcase|san khau|dien dan|van hoa xanh|tuu truong|ket nap doan|thao giang|so ket|tistalks|blooming theater|dinovember|bau cu|chay san khau|rung chuong vang/.test(norm) && !/tong ket tuan/.test(norm)) {
     return 'celebration';
   }
   return 'generic';
@@ -1180,20 +1187,22 @@ export function isExamText(raw: string): boolean {
   if (lines.length === 0) return false;
   const firstNorm = stripDiacritics(lines[0]);
   const fullNorm = stripDiacritics(lines.join(' '));
-  return /^(?:kiem\s*tra|kt\s+(?:hk|gk|ck|\d|15|45|mon)|bai\s*thi|bai\s*kiem\s*tra|thi\s+(?:hk|gk|ck|cuoi|giua|thu|hoc\s*ky|tot\s*nghiep)|exam\b|midterm\b|final\s*exam|semester\s*exam|test\b|quiz\b|danh\s*gia\s*(?:giua|cuoi|dinh\s*ky)|van\s*dap\b)/.test(firstNorm)
-    || /\b(?:kiem tra hki|kiem tra hkii|kiem tra gk|kiem tra ck|kiem tra giua|kiem tra cuoi|kiem tra 15|kiem tra 45|kiem tra 1 tiet|thi hki|thi hkii|thi thu|thi cuoi|thi giua|midterm exam|final exam|sem(?:ester)?\s*(?:1|2|i|ii)\s*(?:exam|test)|term\s*[1-3]\s*(?:exam|test)|(?:midterm|final|mock|unit|chapter|oral|speaking|listening|writing|reading|progress|placement|diagnostic|ap|ib|sat|ielts)\s*(?:\d+\s*)?(?:exam|test|quiz)|bai\s*(?:thi|kiem\s*tra)|danh gia dinh ky|danh gia cuoi|danh gia giua)\b/.test(fullNorm);
+  return /^(?:kiem\s*tra|kt\s*hk\s*[12i]|kt\s+(?:gk|ck|\d|15|45|mon)|kthk\s*[12i]|ktgk|ktck|bai\s*thi|bai\s*kiem\s*tra|thi\s+(?:hk|gk|ck|cuoi|giua|thu|hoc\s*k[iy]|tot\s*nghiep|tn\s*thpt)|exam\b|midterm\b|final\s*exam|semester\s*exam|test\b|quiz\b|danh\s*gia\s*(?:giua|cuoi|dinh\s*k[iy])|van\s*dap\b)/.test(firstNorm)
+    || /\b(?:kiem tra hki|kiem tra hkii|kiem tra gk|kiem tra ck|kiem tra giua|kiem tra cuoi|kiem tra 15|kiem tra 45|kiem tra 1 tiet|kthk\s*[12i]|kt\s*hk\s*[12i]|thi hki|thi hkii|thi thu|thi tot nghiep|thi tn thpt|thi cuoi|thi giua|midterm exam|final exam|sem(?:ester)?\s*(?:1|2|i|ii)\s*(?:exam|test)|term\s*[1-3]\s*(?:exam|test)|(?:midterm|final|mock|unit|chapter|oral|speaking|listening|writing|reading|progress|placement|diagnostic|ap|ib|sat|ielts)\s*(?:\d+\s*)?(?:exam|test|quiz)|bai\s*(?:thi|kiem\s*tra)|danh gia dinh k[iy]|danh gia cuoi|danh gia giua)\b/.test(fullNorm);
 }
 
 export function isDrillOrAssemblyText(raw: string): boolean {
   const norm = stripDiacritics(raw);
-  return /\b(?:dien tap|pccc|phong chay|chua chay|fire drill|evacuation drill|earthquake drill|emergency drill|tap huan|chao co|le chao co|hop phu huynh|parent[-\s]?teacher|kham suc khoe|health check|medical check|tiem chung|khao sat)\b/.test(norm);
+  if (/tong ket tuan/.test(norm)) return false;
+  return /\b(?:dien tap|pccc|phong chay|chua chay|fire drill|evacuation drill|earthquake drill|emergency drill|tap huan|chao co|le chao co|hop phu huynh|hop cmhs|parent[-\s]?teacher|ptc\b|kham suc khoe|health check|medical check|tiem chung|khao sat|dkdt|diem thi|lam thu tuc du thi|so ket|le tong ket|tong ket nam hoc|le tuu truong|le ket nap doan|pre\s*[-–]?\s*trip|thao giang|duyet thao giang|duyet van nghe|tap doi hinh|tap bai hat|tis song|van hoa xanh|san khau dien dan|chay san khau|hoc tap trai nghiem|trai nghiem hoc tap|hoc tap vui choi|tham quan|team building|immersion trip|tistalks|onlife safety|anti[-\s]?bullying|dinovember|blooming theater|bau cu|trinh dien trang phuc|san khau hoa)\b/.test(norm);
 }
 
 export function isFestivalText(raw: string): boolean {
   if (!raw || isHolidayText(raw) || isExamText(raw) || isDrillOrAssemblyText(raw)) return false;
   const norm = stripDiacritics(raw);
-  if (/(?:good morning|khai giang|rehearsal|da ngoai|field trip|hdtn)/.test(norm)) return false;
-  if (/hoat dong\s*(?:trai nghiem|huong nghiep)/.test(norm)) return false;
+  if (/tong ket tuan/.test(norm)) return false;
+  const hasExplicitHolidayOrFest = /(?:gio to|hung vuong|trung thu|giang sinh|noel|halloween|nha giao|20\/11|0?8\/0?3|20\/10|30\/0?4|0?1\/0?5|0?2\/0?9|hoi xuan|le tri an)/.test(norm);
+  if (!hasExplicitHolidayOrFest && /(?:good morning|khai giang|rehearsal|da ngoai|field trip|hdtn|hoat dong\s*(?:trai nghiem|huong nghiep))/.test(norm)) return false;
   // Also skip if text clearly starts with a regular subject code (e.g. "GDKTPL-TIỀNG", "Kinh Tế & Pháp Luật")
   if (/^(?:toan|van|ngu van|lich su|dia ly|kinh te|giao duc|vat ly|hoa hoc|sinh hoc|tin hoc|cong nghe|chuyen de)\b/.test(norm)) {
     return false;
@@ -1254,10 +1263,15 @@ export function parseHolidayCell(raw: string): ParsedSpecialCell | null {
 
   for (const entry of HOLIDAY_CATALOG) {
     if (entry.pattern.test(norm)) {
-      const vi = typeof entry.vi === 'function' ? entry.vi(firstLine, norm) : entry.vi;
+      let vi = typeof entry.vi === 'function' ? entry.vi(firstLine, norm) : entry.vi;
+      let en = entry.en;
+      if (/\bnghi bu\b/.test(norm) && /^Nghỉ Lễ\s+/i.test(vi)) {
+        vi = vi.replace(/^Nghỉ Lễ\s+/i, 'Nghỉ Bù Lễ ');
+        if (!/in lieu|compensatory/i.test(en)) en = `${en} (Day Off in Lieu)`;
+      }
       return {
         vi,
-        en: entry.en,
+        en,
         teacher: 'Nghỉ toàn trường',
         note,
         type: 'holiday',
@@ -1299,14 +1313,23 @@ export function parseFestivalCell(raw: string): ParsedSpecialCell | null {
   let room: string | undefined;
   let teacher = 'Toàn Trường';
   for (const l of extraLines) {
+    const cleanParen = l.replace(/^\(|\)$/g, '').trim();
     if (!room && isRoomCode(l)) {
       room = l;
+    } else if (/^[-–]\s*[\p{L}\s.]{2,}$/u.test(l) && !isRoomCode(l.replace(/^[-–]\s*/, ''))) {
+      const rhsTea = l.replace(/^[-–]\s*/, '').replace(/[-–]\s*$/, '').trim();
+      if (rhsTea) {
+        const formatted = /^(?:mr|ms|mrs|dr|thầy|cô|gv|t\.|c\.|th\.)/i.test(rhsTea) ? formatTeacherDisplay(rhsTea) : formatTeacherDisplay(`Thầy/Cô ${rhsTea}`);
+        teacher = teacher === 'Toàn Trường' ? formatted : `${teacher} & ${formatted}`;
+      }
+    } else if (/^\((?:mr|ms|mrs|dr|thầy|cô|gv|gvqn|t\.|c\.|th\.)[^)]*\)$/i.test(l)) {
+      teacher = teacher === 'Toàn Trường' ? cleanParen : `${teacher} & ${cleanParen}`;
     } else if (/^(?:mr|ms|mrs|dr|thầy|cô|gv)\.?\s+/i.test(l)) {
       teacher = teacher === 'Toàn Trường' ? l : `${teacher} & ${l}`;
     }
   }
 
-  // Handle "EVENT - TEACHER" pattern (e.g. "TẬP VĂN NGHỆ-AN")
+  // Handle "EVENT - TEACHER" pattern (e.g. "TẬP VĂN NGHỆ-AN", "TẬP VĂN NGHỆ-KHÁNH LAN")
   let eventHeadline = firstLine;
   const eventTeaMatch = firstLine.match(/^(.+?)\s*[-–]\s*([A-ZÀ-Ỹa-zà-ỹ.\s]{2,})$/);
   if (eventTeaMatch && /(?:tập\s*văn\s*nghệ|tổng\s*duyệt|rehearsal|luyện\s*tập|hội\s*thao)/i.test(eventTeaMatch[1])) {
@@ -1380,9 +1403,51 @@ export function parseExamCell(raw: string): ParsedSpecialCell | null {
     termLineText = lines.slice(1).find(l => isExamText(l)) || '';
   }
 
+  // Format C: "THI THỬ TN THPT 2026\nTOÁN\n14:00 - 15:30" or "THI TỐT NGHIỆP THPT 2026\nMÔN TỰ CHỌN 1: 7:45 - 8:35\n..."
+  const isNationalGradExam = /thi\s*(?:thu\s*)?(?:tot\s*nghiep|tn\s*thpt)/i.test(stripDiacritics(firstLine));
+  if (isNationalGradExam) {
+    const subParts: string[] = [];
+    for (const line of lines.slice(1)) {
+      const normalizedLine = line.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/(\d{1,2});(\d{2})/g, '$1:$2');
+      const timeFound = extractTimeRange(normalizedLine);
+      if (timeFound && /^\d{1,2}:\d{2}\s*(?:-|:)\s*\d{1,2}:\d{2}$/.test(normalizedLine.trim())) {
+        if (!eventTime) eventTime = timeFound;
+        continue;
+      }
+      if (/^(?:mr|ms|mrs|dr|thầy|cô|gv|giám thị)\b/i.test(line)) {
+        teachers.push(line);
+        continue;
+      }
+      if (!room && isRoomCode(line)) {
+        room = line;
+        continue;
+      }
+      if (timeFound) {
+        const subOnly = line.split(':')[0].trim();
+        if (subOnly) subParts.push(formatTitleCaseVi(subOnly));
+        extraNotes.push(line);
+      } else {
+        subParts.push(formatTitleCaseVi(line));
+      }
+    }
+    const allRange = extractTimeRange(lines.slice(1).join('\n'));
+    const headlineVi = formatTitleCaseVi(firstLine);
+    const headlineEn = /thu/.test(stripDiacritics(firstLine)) ? `Mock National HS Exam${firstLine.match(/\b20\d{2}\b/) ? ' ' + firstLine.match(/\b20\d{2}\b/)![0] : ''}` : `National HS Graduation Exam${firstLine.match(/\b20\d{2}\b/) ? ' ' + firstLine.match(/\b20\d{2}\b/)![0] : ''}`;
+    const subLabel = subParts.join(' & ');
+    return {
+      vi: subLabel ? `${headlineVi} · ${subLabel}` : headlineVi,
+      en: subLabel ? `${headlineEn} · ${subLabel}` : headlineEn,
+      teacher: teachers.length > 0 ? teachers.join(' & ') : 'Giám thị',
+      note: [allRange || eventTime, room ? formatRoomLocation(room) : '', ...extraNotes].filter(Boolean).join(' • '),
+      type: 'exam',
+      room,
+      eventTime: allRange || eventTime
+    };
+  }
+
   for (const line of lines.slice(1)) {
     const timeFound = extractTimeRange(line);
-    if (timeFound && /^\d{1,2}:\d{2}\s*[-–—]\s*\d{1,2}:\d{2}$/.test(line.replace(/[\u2010-\u2015\u2212]/g, '-').trim())) {
+    if (timeFound && /^\d{1,2}:\d{2}\s*(?:-|:)\s*\d{1,2}:\d{2}$/.test(line.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/(\d{1,2});(\d{2})/g, '$1:$2').trim())) {
       if (!eventTime) eventTime = timeFound;
       continue;
     }
@@ -1393,11 +1458,15 @@ export function parseExamCell(raw: string): ParsedSpecialCell | null {
       teachers.push(line);
       continue;
     }
+    if (/^\((?:mr|ms|mrs|dr|thầy|cô|gv|gvqn|t\.|c\.|th\.)[^)]*\)$/i.test(line)) {
+      teachers.push(line.replace(/^\(|\)$/g, '').trim());
+      continue;
+    }
     if (!room && isRoomCode(line)) {
       room = line;
       continue;
     }
-    if (!room && /(thư viện|hội trường|phòng|room|hall|library|lab|sân|tầng|auditorium|^p\.?\s*\d|^r\.?\s*\d|\b\d{3,4}[a-z]?\b)/i.test(line)) {
+    if (!room && /(thư viện|hội trường|phòng|room|hall|library|lab|sân|tầng|lầu|auditorium|^p\.?\s*\d|^r\.?\s*\d|\b\d{3,4}[a-z]?\b)/i.test(line)) {
       room = line;
       continue;
     }
@@ -1409,16 +1478,16 @@ export function parseExamCell(raw: string): ParsedSpecialCell | null {
   const normTerm = stripDiacritics(termLineText || firstLine);
   let termVi = '';
   let termEn = '';
-  if (/\bhk\s*ii\b|\bhk\s*2\b|\bsem(?:ester)?\s*(?:2|ii)\b/.test(normTerm)) {
+  if (/kthk\s*(?:ii|2)|\bhk\s*ii\b|\bhk\s*2\b|\bsem(?:ester)?\s*(?:2|ii)\b/.test(normTerm)) {
     termVi = 'HKII';
     termEn = 'Semester 2';
-  } else if (/\bhk\s*i\b|\bhk\s*1\b|\bsem(?:ester)?\s*(?:1|i)\b/.test(normTerm)) {
+  } else if (/kthk\s*(?:i|1)|\bhk\s*i\b|\bhk\s*1\b|\bsem(?:ester)?\s*(?:1|i)\b/.test(normTerm)) {
     termVi = 'HKI';
     termEn = 'Semester 1';
-  } else if (/\bgk\s*ii\b|\bgk\s*2\b|giua\s*ky\s*(?:ii|2)/.test(normTerm)) {
+  } else if (/ktgk\s*(?:ii|2)|\bgk\s*ii\b|\bgk\s*2\b|giua\s*ky\s*(?:ii|2)/.test(normTerm)) {
     termVi = 'GKII';
     termEn = 'Midterm 2';
-  } else if (/\bgk\s*i\b|\bgk\s*1\b|giua\s*ky\s*(?:i|1)/.test(normTerm)) {
+  } else if (/ktgk\s*(?:i|1)|\bgk\s*i\b|\bgk\s*1\b|giua\s*ky\s*(?:i|1)/.test(normTerm)) {
     termVi = 'GKI';
     termEn = 'Midterm 1';
   } else if (/\bgk\b|giua\s*ky|midterm/.test(normTerm)) {

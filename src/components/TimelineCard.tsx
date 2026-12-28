@@ -101,13 +101,13 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
       >
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-[#fef3c7] flex items-center justify-center text-[#92400e] shadow-xs shrink-0">
-            <Coffee className={`w-4 h-4 ${isCurrent ? 'animate-pulse text-[var(--accent)]' : ''}`} />
+            <Coffee className={`w-4 h-4 ${isCurrent ? 'text-[var(--accent)]' : ''}`} />
           </div>
           <span className="font-display font-black text-sm sm:text-base text-[var(--fg)]">
             {subjectName}
           </span>
           {isCurrent ? (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#ffedd5] text-[#9a3412] shadow-xs">
+            <span className="text-[11px] font-mono font-bold text-[var(--accent)] tabular-nums">
               {language === 'vi' ? `Còn ${remainingMinutes}p` : `${remainingMinutes}m left`}
             </span>
           ) : (
@@ -195,22 +195,18 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
               >
                 {subjectName}
               </h4>
-              <span
-                className="px-1.5 py-0.5 rounded-[4px] border text-[10px] font-extrabold leading-none shrink-0"
-                style={{ backgroundColor: specialStub, borderColor: specialBorder, color: specialInk }}
-              >
-                {typeLabel}
-              </span>
+              {!isExam && (
+                <span className="text-[11px] font-bold leading-none shrink-0" style={{ color: specialMuted }}>
+                  {typeLabel}
+                </span>
+              )}
               {isCurrent && (
-                <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-extrabold leading-none bg-[var(--accent)] text-white tabular-nums shrink-0">
+                <span className="text-[11px] font-bold leading-none text-[var(--accent)] tabular-nums shrink-0">
                   {language === 'vi' ? `Còn ${remainingMinutes}p` : `${remainingMinutes}m left`}
                 </span>
               )}
               {isPast && (
-                <span
-                  className="px-1.5 py-0.5 rounded-[4px] border text-[10px] font-bold leading-none shrink-0"
-                  style={{ borderColor: specialBorder, color: specialMuted }}
-                >
+                <span className="text-[11px] font-semibold leading-none shrink-0" style={{ color: specialMuted }}>
                   {language === 'vi' ? 'Đã xong' : 'Done'}
                 </span>
               )}
@@ -247,8 +243,8 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
           </span>
           {item.room && !isHoliday && (
             <span
-              className="px-2 py-0.5 rounded-[6px] border text-[11px] font-bold whitespace-nowrap inline-flex items-center gap-1"
-              style={{ backgroundColor: specialStub, borderColor: specialBorder, color: specialInk }}
+              className="text-[11px] font-semibold whitespace-nowrap inline-flex items-center gap-1"
+              style={{ color: specialMuted }}
             >
               <MapPin className="w-3 h-3 shrink-0" />
               <span className="truncate max-w-[110px] sm:max-w-[140px]">{formatRoomBadge(item.room, language)}</span>
@@ -303,9 +299,6 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
         {/* Center: Subject title, teacher badge with person icon, note */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 xs:gap-2 flex-wrap">
-            {isCurrent && (
-              <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)] animate-pulse shrink-0 shadow-xs" />
-            )}
             <h4
               className={`font-display font-black text-sm xs:text-base sm:text-lg leading-tight tracking-tight truncate ${
                 isCurrent
@@ -319,58 +312,58 @@ export const TimelineCard: React.FC<TimelineCardProps> = ({
             </h4>
 
             {isCurrent && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa] shadow-xs tabular-nums shrink-0">
+              <span className="text-[11px] font-mono font-bold text-[var(--accent)] tabular-nums shrink-0">
                 {language === 'vi' ? `Còn ${remainingMinutes}p` : `${remainingMinutes}m left`}
               </span>
             )}
 
             {isPast && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-sans bg-[var(--bg-subtle)] text-[var(--fg-faint)] uppercase tracking-wider shrink-0">
+              <span className="text-[11px] font-semibold text-[var(--fg-faint)] shrink-0">
                 {language === 'vi' ? 'Đã xong' : 'Done'}
               </span>
             )}
           </div>
 
-          {/* Teacher Badge & Note */}
-          <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+          {/* Teacher & Note */}
+          <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap mt-1 text-xs font-semibold text-[var(--fg-secondary)]">
             {className && (
-              <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border)] shrink-0">
+              <span className="text-[var(--fg-muted)] shrink-0">
                 {className}
               </span>
             )}
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-semibold text-[var(--fg-secondary)] shrink-0">
-              <User className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <span className="inline-flex items-center gap-1 shrink-0">
+              <User className="w-3.5 h-3.5 text-[var(--fg-muted)] shrink-0" />
               <span className="truncate max-w-[140px] sm:max-w-[200px]">
                 {displayTeacher}
               </span>
-            </div>
+            </span>
             {item.note && (
               <span className="text-[11px] sm:text-xs text-[var(--fg-muted)] font-medium truncate max-w-[160px] sm:max-w-[240px]">
-                • {item.note}
+                {item.note}
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Right: Clean pill time badge and room sticker */}
-      <div className="text-right shrink-0 flex flex-col items-end gap-1 sm:gap-1.5 relative z-10">
-        <div
-          className={`px-2 xs:px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] xs:text-xs sm:text-sm font-mono font-bold tabular-nums border whitespace-nowrap transition-all ${
+      {/* Right: Plain time and room metadata */}
+      <div className="text-right shrink-0 flex flex-col items-end gap-0.5 relative z-10">
+        <span
+          className={`text-xs sm:text-[13px] font-mono font-extrabold tabular-nums whitespace-nowrap ${
             isCurrent
-              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+              ? 'text-[var(--accent)]'
               : isPast
-                ? 'bg-[var(--bg-subtle)] text-[var(--fg-faint)] border-[var(--border)] line-through'
-                : 'bg-[var(--bg-subtle)] text-[var(--fg)] border-[var(--border)] shadow-xs'
+                ? 'text-[var(--fg-faint)] line-through'
+                : 'text-[var(--fg)]'
           }`}
         >
           {displayTime}
-        </div>
+        </span>
         {item.room && (
-          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] xs:text-[11px] font-mono font-bold border shadow-xs whitespace-nowrap bg-[#fff8f0] text-[var(--accent)] border-[var(--border)]">
-            <MapPin className="w-2.5 h-2.5 xs:w-3 xs:h-3 shrink-0 text-[var(--accent)]" />
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap text-[var(--fg-muted)]">
+            <MapPin className="w-3 h-3 shrink-0" />
             <span className="truncate max-w-[110px] xs:max-w-[130px]">{formatRoomBadge(item.room, language)}</span>
-          </div>
+          </span>
         )}
       </div>
     </motion.div>

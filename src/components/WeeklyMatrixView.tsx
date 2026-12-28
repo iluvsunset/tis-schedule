@@ -106,7 +106,7 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                     <span className="font-bold">{language === 'vi' ? d.dayNameVi : d.dayNameEn}</span>
                     <span className={`text-[10px] tabular-nums font-semibold ${isToday ? 'opacity-90' : 'text-[var(--fg-muted)]'}`}>({d.date.slice(0, 5)})</span>
                     {isToday && (
-                      <span className="chip-peach px-2 py-0.5 rounded-full text-[9px] font-black uppercase shadow-xs">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-[#fed7aa]">
                         Today
                       </span>
                     )}
@@ -210,8 +210,6 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                       : undefined;
                   const specialInk = isExam ? '#78350f' : (cellVisual?.inkColor || '#2a3642');
                   const specialMuted = isExam ? '#574224' : (cellVisual?.mutedColor || '#46515c');
-                  const specialStub = isExam ? '#f0e3c7' : (cellVisual?.stubBg || '#e6eaee');
-                  const specialBorder = isExam ? 'rgba(120, 53, 15, 0.20)' : (cellVisual?.borderColor || 'rgba(42, 54, 66, 0.20)');
                   const metaText = isHoliday && item.teacher === 'Nghỉ toàn trường'
                     ? (language === 'vi' ? 'Nghỉ toàn trường' : 'School Closed')
                     : (item.teacher || '');
@@ -223,10 +221,10 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                           style={specialCellStyle}
                           className={`p-2.5 rounded-[10px] border relative ${opacityClass}`}
                         >
-                          <div className="mb-1 flex items-center gap-1 flex-wrap">
+                          <div className="mb-0.5 flex items-center gap-1.5 flex-wrap">
                             <span
-                              className="px-1.5 py-0.5 rounded-[4px] border text-[9px] font-extrabold leading-none w-fit"
-                              style={{ backgroundColor: specialStub, borderColor: specialBorder, color: specialInk }}
+                              className="text-[9px] font-bold uppercase tracking-wider leading-none w-fit"
+                              style={{ color: specialMuted }}
                             >
                               {isExam
                                 ? (language === 'vi' ? 'Kiểm tra' : 'Exam')
@@ -235,7 +233,7 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                                   : (language === 'vi' ? 'Lễ hội' : 'Festival')}
                             </span>
                             {isCurrent && (
-                              <span className="px-1.5 py-0.5 rounded-[4px] text-[9px] font-extrabold leading-none bg-[var(--accent)] text-white w-fit">
+                              <span className="text-[9px] font-black uppercase tracking-wider leading-none text-[var(--accent)] w-fit">
                                 {language === 'vi' ? 'Đang diễn ra' : 'Live'}
                               </span>
                             )}
@@ -269,9 +267,8 @@ export const WeeklyMatrixView: React.FC<WeeklyMatrixViewProps> = ({
                         } ${opacityClass}`}
                       >
                         {isCurrent && (
-                          <div className="chip-peach px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider mb-1 flex items-center gap-1.5 shadow-xs w-fit">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse shrink-0" />
-                            <span>{language === 'vi' ? 'Đang học' : 'Live'}</span>
+                          <div className="text-[9px] font-black uppercase tracking-wider text-[var(--accent)] mb-0.5">
+                            {language === 'vi' ? 'Đang học' : 'Live'}
                           </div>
                         )}
                         <div className={`font-display font-bold text-xs leading-tight tracking-tight truncate ${isCurrent ? 'text-[var(--fg)] font-black' : isPast ? 'text-[var(--fg-faint)] line-through' : 'text-[var(--fg)]'}`}>

@@ -107,7 +107,7 @@ export const LiveStatusBar: React.FC<LiveStatusBarProps> = ({
             <div className="flex items-center gap-1.5 font-display font-black text-[var(--fg)] truncate text-xs sm:text-sm">
               <span className="truncate">{currentSubject}</span>
               {currentEvent && currentEvent.period !== 'recess' && (
-                <span className="chip-peach px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 shadow-xs">
+                <span className="text-[11px] font-bold text-[var(--accent)] shrink-0 tabular-nums">
                   T{currentEvent.period}
                 </span>
               )}
@@ -145,14 +145,14 @@ export const LiveStatusBar: React.FC<LiveStatusBarProps> = ({
           <span className="text-[10px] text-[var(--fg-muted)] font-normal hidden sm:inline">(GMT+7)</span>
         </div>
 
-        {/* Room & Teacher Badges */}
-        <div className="flex items-center gap-1.5 text-[11px]">
-          <span className="px-2.5 py-1 rounded-full chip-lilac font-bold flex items-center gap-1 shadow-xs">
-            <User className="w-3 h-3" />
+        {/* Room & Teacher Metadata */}
+        <div className="flex items-center gap-3 text-[11px] text-[var(--fg-secondary)] font-semibold">
+          <span className="flex items-center gap-1">
+            <User className="w-3 h-3 text-[var(--fg-muted)]" />
             <span>Cô Tiềng</span>
           </span>
-          <span className="px-2.5 py-1 rounded-full chip-mist font-bold flex items-center gap-1 shadow-xs">
-            <MapPin className="w-3 h-3" />
+          <span className="flex items-center gap-1">
+            <MapPin className="w-3 h-3 text-[var(--fg-muted)]" />
             <span>P.504</span>
           </span>
         </div>

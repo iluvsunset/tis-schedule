@@ -308,19 +308,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             <div className="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-[#fef3c7]/40 blur-2xl" />
           </div>
 
-          {/* Left: Day Title, Date & Exam/Special Pill */}
+          {/* Left: Day Title & Date */}
           <div className="space-y-1.5 min-w-0 relative z-10 pt-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h2 className="text-2xl sm:text-3xl font-display font-black text-[var(--fg)] tracking-tight leading-snug">
                 {dayTitle}
               </h2>
-              {uniqueExams.length > 0 && (
-                <span className="px-2 py-0.5 rounded-[6px] text-[11px] font-extrabold bg-[#fcf7ea] text-[#78350f] border border-[#78350f]/25 shrink-0 tabular-nums">
-                  {language === 'vi' ? `${uniqueExams.length} bài kiểm tra` : `${uniqueExams.length} ${uniqueExams.length === 1 ? 'exam' : 'exams'}`}
-                </span>
-              )}
               {(isAllDayFestival || (morningSessionSpecial && isFestivalItem(morningSessionSpecial)) || (afternoonSessionSpecial && isFestivalItem(afternoonSessionSpecial))) && (
-                <span className="px-2 py-0.5 rounded-[6px] text-[11px] font-extrabold bg-[#fbf2f4] text-[#7f2238] border border-[#7f2238]/25 shrink-0">
+                <span className="text-xs font-bold text-[#7f2238] shrink-0">
                   {language === 'vi' ? 'Lễ hội' : 'Festival'}
                 </span>
               )}
@@ -463,7 +458,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                   {language === 'vi' ? 'Buổi Sáng' : 'Morning Session'}
                 </h3>
               </div>
-              <span className="px-3 py-1 rounded-full text-xs font-bold font-mono tabular-nums bg-[#fef3c7] text-[#92400e] border border-[#fde68a] shadow-xs">
+              <span className="text-xs font-bold font-mono tabular-nums text-[#92400e]">
                 07:40 – 11:30
               </span>
             </div>
@@ -519,7 +514,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="w-10 h-10 rounded-2xl bg-[#fef3c7] text-[#92400e] border border-[#fde68a] flex items-center justify-center shadow-xs shrink-0">
                   {lunchStatus.isCurrent ? (
-                    <Utensils className="w-5 h-5 text-[var(--accent)] animate-pulse" />
+                    <Utensils className="w-5 h-5 text-[var(--accent)]" />
                   ) : (
                     <Coffee className="w-5 h-5 text-[#92400e]" />
                   )}
@@ -530,7 +525,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                       {language === 'vi' ? dayData.lunch.titleVi : dayData.lunch.titleEn}
                     </span>
                     {lunchStatus.isCurrent && (
-                      <span className="px-2.5 py-0.5 rounded-full font-mono font-black text-[11px] bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa] shadow-xs tabular-nums shrink-0">
+                      <span className="font-mono font-bold text-[11px] text-[var(--accent)] tabular-nums shrink-0">
                         {language === 'vi' ? `Còn ${lunchStatus.remainingMinutes}p` : `${lunchStatus.remainingMinutes}m left`}
                       </span>
                     )}
@@ -544,12 +539,12 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               </div>
 
               <div className="shrink-0 text-right sm:self-center">
-                <span className={`px-3.5 py-1.5 rounded-full text-xs font-mono font-bold tabular-nums border shadow-xs inline-block ${
+                <span className={`text-xs font-mono font-bold tabular-nums inline-block ${
                   lunchStatus.isCurrent 
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    ? 'text-[var(--accent)]'
                     : lunchStatus.isPast 
-                      ? 'bg-[var(--bg-subtle)] text-[var(--fg-faint)] border-[var(--border)] line-through'
-                      : 'bg-[#fff8f0] text-[var(--accent)] border-[var(--border)]'
+                      ? 'text-[var(--fg-faint)] line-through'
+                      : 'text-[var(--fg-secondary)]'
                 }`}>
                   11:30 – 13:30
                 </span>
@@ -569,7 +564,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
                     {language === 'vi' ? 'Buổi Chiều' : 'Afternoon Session'}
                   </h3>
                 </div>
-                <span className="px-3 py-1 rounded-full text-xs font-bold font-mono tabular-nums bg-[#e0f2fe] text-[#0369a1] border border-[#bae6fd] shadow-xs">
+                <span className="text-xs font-bold font-mono tabular-nums text-[#0369a1]">
                   13:30 – 16:05
                 </span>
               </div>

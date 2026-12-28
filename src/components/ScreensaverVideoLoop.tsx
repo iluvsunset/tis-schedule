@@ -447,13 +447,13 @@ export const ScreensaverVideoLoop: React.FC<ScreensaverVideoLoopProps> = ({
           className="absolute bottom-4 sm:bottom-8 left-4 right-4 sm:left-auto sm:right-8 z-20 pointer-events-auto sm:w-[380px] md:w-[410px] flex flex-col items-stretch sm:items-end"
         >
           <div className="bg-white/98 w-full rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 border-[1.5px] border-[#ded0bf] shadow-puffy text-[var(--fg)] flex flex-col gap-2.5 sm:gap-3 relative overflow-hidden">
-            {/* Header: Status Badge & Time Interval */}
+            {/* Header: Status Text & Time Interval */}
             <div className="flex items-center justify-between gap-2 text-xs font-bold">
-              <span className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[11px] sm:text-xs font-black tracking-wider uppercase bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa] shadow-xs flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] animate-pulse" />
+              <span className="text-[11px] sm:text-xs font-black tracking-wider uppercase text-[var(--accent)] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
                 {lessonInfo.badgeText}
               </span>
-              <span className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[11px] sm:text-xs font-mono font-bold tabular-nums bg-[#fef3c7] text-[#92400e] border border-[#fde68a] shadow-xs">
+              <span className="text-[11px] sm:text-xs font-mono font-bold tabular-nums text-[var(--fg-secondary)]">
                 {lessonInfo.current.eventTime || lessonInfo.current.time}
               </span>
             </div>

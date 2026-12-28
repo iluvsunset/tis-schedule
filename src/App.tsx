@@ -613,7 +613,7 @@ export const App: React.FC<AppProps> = ({ initialUrl }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-bold chip-blush inline-block">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#9f1239] inline-block">
                     {language === 'vi' ? 'Phòng học không tồn tại' : 'Room Not Found'}
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-display font-black tracking-tight text-[var(--fg)]">

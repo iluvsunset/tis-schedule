@@ -127,7 +127,7 @@ export const TeacherModal: React.FC<TeacherModalProps> = ({
 
                       <div className="flex items-center justify-between text-[10px] text-[var(--fg-muted)] font-medium pt-2 border-t border-[var(--border)]">
                         <span className="font-mono">{t.room}</span>
-                        <span className="chip-mist font-bold px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider">TIS</span>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">TIS</span>
                       </div>
                     </motion.div>
                   );

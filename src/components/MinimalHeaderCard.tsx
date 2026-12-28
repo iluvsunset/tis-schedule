@@ -112,7 +112,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
                 {displayDayName} • {formatScheduleDate(currentDayData.date)}
               </span>
               {isSelectedToday && (
-                <span className="chip-peach px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded-full shadow-xs">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)]">
                   {language === 'vi' ? 'Hôm nay' : 'Today'}
                 </span>
               )}
@@ -226,7 +226,7 @@ export const MinimalHeaderCard: React.FC<MinimalHeaderCardProps> = ({
               {displayDayName} • {formatScheduleDate(currentDayData.date)}
             </span>
             {isSelectedToday && (
-              <span className="chip-peach px-2 py-0.5 text-[8px] font-black uppercase tracking-wider rounded-full shadow-xs shrink-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-[var(--accent)] shrink-0">
                 {language === 'vi' ? 'Hôm nay' : 'Today'}
               </span>
             )}

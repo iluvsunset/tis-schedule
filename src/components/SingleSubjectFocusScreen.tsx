@@ -218,32 +218,30 @@ export const SingleSubjectFocusScreen: React.FC<SingleSubjectFocusScreenProps> =
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
         className="w-fit min-w-[300px] max-w-[92vw] sm:max-w-xl md:max-w-2xl mx-auto rounded-[28px] px-6 py-8 sm:px-12 sm:py-10 text-center overflow-hidden shadow-puffy space-y-4 sm:space-y-5 flex flex-col items-center justify-center border-[1.5px] od-glass border-[var(--border)]"
       >
-        {/* Quick Room & Clock Pills */}
-        <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
-          <span className="flex items-center gap-1.5 bg-[var(--surface-solid)] px-3 py-1 rounded-full border border-[var(--border)] shadow-xs">
-            <MapPin className="w-3.5 h-3.5 text-[var(--accent)]" />
+        {/* Room & Clock Metadata */}
+        <div className="flex items-center justify-center gap-4 text-xs font-semibold text-[var(--fg-muted)]">
+          <span className="flex items-center gap-1">
+            <MapPin className="w-3.5 h-3.5 text-[var(--fg-muted)]" />
             <span>{displayRoom}</span>
           </span>
-          <span className="flex items-center gap-1.5 bg-[var(--surface-solid)] px-3 py-1 rounded-full border border-[var(--border)] shadow-xs">
-            <Clock className="w-3.5 h-3.5 text-[var(--accent)]" />
+          <span className="flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5 text-[var(--fg-muted)]" />
             <span className="font-mono tabular-nums">{vnTime.timeStr}</span>
           </span>
         </div>
 
-        {/* Status Pill */}
+        {/* Status Text */}
         <div className="inline-flex items-center gap-2 flex-wrap justify-center">
           {liveState.status === 'live' ? (
-            <span className="chip-peach px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase shadow-xs tabular-nums flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+            <span className="text-xs font-mono font-extrabold tracking-wider uppercase tabular-nums text-[var(--accent)]">
               {liveState.badgeText}
             </span>
           ) : liveState.status === 'starting-soon' ? (
-            <span className="chip-butter px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase shadow-xs tabular-nums flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#7a5f12] animate-pulse" />
+            <span className="text-xs font-mono font-extrabold tracking-wider uppercase tabular-nums text-[#7a5f12]">
               {liveState.badgeText}
             </span>
           ) : (
-            <span className="bg-[var(--surface-solid)] text-[var(--fg-muted)] px-4 py-1.5 rounded-full text-xs font-mono font-bold tracking-wider uppercase border border-[var(--border)] shadow-xs">
+            <span className="text-xs font-mono font-bold tracking-wider uppercase text-[var(--fg-muted)]">
               {liveState.badgeText}
             </span>
           )}

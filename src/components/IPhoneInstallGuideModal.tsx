@@ -67,7 +67,7 @@ export const IPhoneInstallGuideModal: React.FC<IPhoneInstallGuideModalProps> = (
               <img src="/tis-logo.png" alt="TIS Logo" className="w-full h-full object-contain" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider chip-peach px-2.5 py-0.5 rounded-full border border-[var(--accent)]/20">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--accent)]">
                 TIS SCHEDULE 11–TN
               </span>
               <h3 className="font-display font-bold text-xs text-[var(--fg-muted)] mt-0.5">Phòng 504</h3>

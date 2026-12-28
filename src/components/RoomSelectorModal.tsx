@@ -180,10 +180,8 @@ export const RoomSelectorModal: React.FC<RoomSelectorModalProps> = ({
                         <span className={`text-base font-bold font-display tracking-tight ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--fg)]'}`}>
                           {classNameStr}
                         </span>
-                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 font-semibold ${
-                          isCurrent
-                            ? 'bg-[#ffedd5] text-[#9a3412] border border-[#fed7aa]'
-                            : 'bg-[var(--bg-subtle)] text-[var(--fg-secondary)] border border-[var(--border)]'
+                        <span className={`text-[11px] font-mono shrink-0 font-semibold ${
+                          isCurrent ? 'text-[var(--accent)]' : 'text-[var(--fg-muted)]'
                         }`}>
                           {formatRoomBadge(c.room)}
                         </span>

@@ -118,7 +118,7 @@ export const IntroVideoLoader: React.FC<IntroVideoLoaderProps> = ({ onComplete }
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: 'easeInOut' }}
           onClick={handleFinish}
-          className="fixed inset-0 z-[999999] bg-[#f7f4eb] flex items-center justify-center overflow-hidden select-none cursor-pointer"
+          className="fixed inset-0 z-[999999] bg-white flex items-center justify-center overflow-hidden select-none cursor-pointer"
           title="Tap anywhere to skip"
         >
           {/* Subtle Warm Loading Spinner behind video during buffering */}
@@ -141,7 +141,7 @@ export const IntroVideoLoader: React.FC<IntroVideoLoaderProps> = ({ onComplete }
             Skip &times;
           </motion.button>
 
-          <div className="w-full h-full flex items-center justify-center overflow-hidden bg-[#f7f4eb]">
+          <div className="w-full h-full flex items-center justify-center overflow-hidden bg-white">
             <video
               ref={videoRef}
               autoPlay
@@ -151,7 +151,7 @@ export const IntroVideoLoader: React.FC<IntroVideoLoaderProps> = ({ onComplete }
               poster="/tis-intro-poster.webp"
               onEnded={handleFinish}
               onError={handleFinish}
-              className="w-full h-full object-contain scale-[2.2] sm:scale-[1.6] md:scale-[1.2] lg:scale-100 transition-transform duration-500 transform-gpu"
+              className="w-full h-full object-contain scale-[1.55] sm:scale-[1.25] md:scale-100 md:object-cover transition-transform duration-500 transform-gpu"
             >
               <source src={videoSource} type="video/mp4" onError={handleFinish} />
             </video>
